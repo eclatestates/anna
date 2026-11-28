@@ -187,10 +187,7 @@
       .nav__ham { display: flex; }
       .nav__actions .btn { padding: 0.55em 0.9em; font-size: 0.55rem; letter-spacing: 0.12em; }
     }
-    @media (max-width: 768px) {
-      .nav__links, .nav__cta-link { display: none; }
-      .nav__ham { display: flex; }
-    }
+    
 
     /* ══════════════════════════════════════
        HERO — FULL BLEED IMAGE
@@ -592,6 +589,10 @@
     <header class="nav" id="nav">
     <div class="container nav__inner">
       <div class="nav__logo">ANNA<span>.</span></div>
+     <!-- NAV -->
+  <header class="nav" id="nav">
+    <div class="container nav__inner">
+      <div class="nav__logo">ANNA<span>.</span></div>
       <nav>
         <ul class="nav__links">
           <li><a href="#about">About</a></li>
@@ -616,20 +617,6 @@
     <a href="#order" class="btn btn-primary mob-link">Order Now</a>
     <a href="https://paystack.shop/pay/ttmy5riro9" target="_blank" rel="noopener noreferrer" class="btn btn-white mob-link">Pay with Paystack</a>
   </nav>
-        <span></span><span></span><span></span>
-      </button>
-    </div>
-  </header>
-
-  <nav class="nav__mobile" id="mobMenu">
-    <a href="#about" class="mob-link">About</a>
-    <a href="#benefits" class="mob-link">Benefits</a>
-    <a href="#ingredients" class="mob-link">Ingredients</a>
-    <a href="#order" class="btn btn-primary mob-link">Order Now</a>
-  </nav>
-
-  <main>
-
     <!-- ════════════ HERO ════════════ -->
     <section class="hero">
       <div class="hero__bg">
@@ -1016,15 +1003,17 @@
       });
     });
 
-    // FAQ
-    document.querySelectorAll('.obj-btn').forEach(btn => {
-      btn.addEventListener('click', function () {
-        const heroBgImg = document.querySelector('.hero__bg img');
+  // Hero subtle scroll motion
+    const heroBgImg = document.querySelector('.hero__bg img');
     window.addEventListener('scroll', () => {
       if (heroBgImg && window.scrollY < window.innerHeight) {
         heroBgImg.style.transform = `translateY(${window.scrollY * 0.12}px) scale(1.03)`;
       }
     }, { passive: true });
+
+    // FAQ
+    document.querySelectorAll('.obj-btn').forEach(btn => {
+      btn.addEventListener('click', function () {
         const item = this.closest('.obj-item');
         const isOpen = item.classList.contains('open');
         document.querySelectorAll('.obj-item.open').forEach(i => {
