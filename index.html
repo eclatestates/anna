@@ -145,10 +145,7 @@
       content: ''; position: absolute; bottom: -3px; left: 0; width: 0;
       height: 1px; background: currentColor; transition: width 0.3s var(--ease);
     }
-    .nav__links a:hover { color: var(--white); }
-    .nav.scrolled .nav__links a:hover { color: var(--green); }
-    .nav__links a:hover::after { width: 100%; }
-
+    .nav__actions { display: flex; align-items: center; gap: 0.6rem; }
     .nav__cta-link { transition: opacity 0.4s; }
     .nav .nav__cta-link { opacity: 0; pointer-events: none; }
     .nav.scrolled .nav__cta-link { opacity: 1; pointer-events: auto; }
@@ -175,14 +172,21 @@
       transition: transform 0.35s var(--ease), opacity 0.35s; z-index: 999;
     }
     .nav__mobile.open { transform: translateY(0); opacity: 1; }
-    .nav__mobile a {
+    .nav__mobile a:not(.btn) {
       display: block; padding: 0.85rem 1rem; font-size: 1.05rem;
       font-family: 'Cormorant Garamond', serif; font-weight: 600;
       color: var(--text-dim); border-radius: 8px; transition: color 0.3s, background 0.3s;
     }
-    .nav__mobile a:hover { color: var(--green); background: var(--green-mist); }
-    .nav__mobile .btn { margin-top: 0.75rem; width: 100%; }
+    .nav__mobile a:not(.btn):hover { color: var(--green); background: var(--green-mist); }
+    .nav__mobile .btn { margin-top: 0.5rem; width: 100%; }
+    .nav__mobile .btn-primary { color: #fff; }
+    .nav__mobile .btn-white { color: var(--green); }
 
+    @media (max-width: 768px) {
+      .nav__links { display: none; }
+      .nav__ham { display: flex; }
+      .nav__actions .btn { padding: 0.55em 0.9em; font-size: 0.55rem; letter-spacing: 0.12em; }
+    }
     @media (max-width: 768px) {
       .nav__links, .nav__cta-link { display: none; }
       .nav__ham { display: flex; }
@@ -585,14 +589,7 @@
       cursor: pointer; opacity: 0; pointer-events: none;
       transition: opacity 0.3s, transform 0.3s; z-index: 900;
     }
-    .scroll-top.visible { opacity: 1; pointer-events: auto; }
-    .scroll-top:hover { transform: translateY(-3px); }
-  </style>
-</head>
-<body>
-
-  <!-- NAV -->
-  <header class="nav" id="nav">
+    <header class="nav" id="nav">
     <div class="container nav__inner">
       <div class="nav__logo">ANNA<span>.</span></div>
       <nav>
@@ -602,11 +599,23 @@
           <li><a href="#ingredients">Ingredients</a></li>
         </ul>
       </nav>
-      <a href="#order" class="btn btn-primary nav__cta-link">Order Now</a> <div style="display:flex;align-items:center;gap:0.6rem;">
-        <a href="https://paystack.shop/pay/ttmy5riro9" target="_blank" rel="noopener noreferrer" class="btn btn-primary nav__cta-link">Pay with Paystack</a>
-        <a href="#order" class="btn btn-white nav__cta-link">Order Now</a>
+      <div class="nav__actions">
+        <a href="#order" class="btn btn-primary nav__cta-link">Order Now</a>
+        <a href="https://paystack.shop/pay/ttmy5riro9" target="_blank" rel="noopener noreferrer" class="btn btn-white nav__cta-link">Pay with Paystack</a>
+        <button class="nav__ham" id="ham" aria-label="Toggle menu" aria-expanded="false">
+          <span></span><span></span><span></span>
+        </button>
       </div>
-      <button class="nav__ham" id="ham" aria-label="Toggle menu" aria-expanded="false">
+    </div>
+  </header>
+
+  <nav class="nav__mobile" id="mobMenu">
+    <a href="#about" class="mob-link">About</a>
+    <a href="#benefits" class="mob-link">Benefits</a>
+    <a href="#ingredients" class="mob-link">Ingredients</a>
+    <a href="#order" class="btn btn-primary mob-link">Order Now</a>
+    <a href="https://paystack.shop/pay/ttmy5riro9" target="_blank" rel="noopener noreferrer" class="btn btn-white mob-link">Pay with Paystack</a>
+  </nav>
         <span></span><span></span><span></span>
       </button>
     </div>
