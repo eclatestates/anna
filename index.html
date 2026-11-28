@@ -575,7 +575,7 @@
       .footer__links { justify-content: center; }
     }
 
-    /* ── SCROLL TOP ── */
+        /* ── SCROLL TOP ── */
     .scroll-top {
       position: fixed; bottom: 2rem; right: 2rem;
       width: 42px; height: 42px;
@@ -585,16 +585,14 @@
       box-shadow: 0 4px 16px rgba(45,90,53,0.35);
       cursor: pointer; opacity: 0; pointer-events: none;
       transition: opacity 0.3s, transform 0.3s; z-index: 900;
-          
+    }
+    .scroll-top.visible { opacity: 1; pointer-events: auto; }
+    .scroll-top:hover { transform: translateY(-2px); }
   </style>
 </head>
 <body>
- 
-    }
-    <header class="nav" id="nav">
-    <div class="container nav__inner">
-      <div class="nav__logo">ANNA<span>.</span></div>
-     <!-- NAV -->
+
+  <!-- NAV -->
   <header class="nav" id="nav">
     <div class="container nav__inner">
       <div class="nav__logo">ANNA<span>.</span></div>
@@ -632,7 +630,7 @@
 
       <div class="hero__content">
         <div class="hero__text">
-          <div class=>
+          <div class="hero__tagline">
            
           
           </div>
