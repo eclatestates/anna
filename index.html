@@ -29,6 +29,9 @@
       </nav>
       <div class="nav__actions">
         <a href="#products" class="btn btn-primary nav__cta-link">Order Now</a>
+        <button type="button" class="nav__cart-btn" id="openCartBtn" aria-label="Open shopping cart">
+  Cart (<span id="cartCount">0</span>)
+</button>
         <button class="nav__ham" id="ham" aria-label="Toggle menu" aria-expanded="false">
           <span></span><span></span><span></span>
         </button>
@@ -228,7 +231,8 @@
       </div>
     </section>
 
-    <!-- PRODUCTS & SETS -->
+    
+    <!-- PRODUCTS & SETS (13 PRODUCTS IN 4 SECTIONS) -->
     <section class="section products" id="products">
       <div class="container">
         <div style="text-align:center;" class="reveal">
@@ -237,64 +241,256 @@
           </div>
           <h2>Single Formulas &amp;<br/>Complete Sets</h2>
           <p class="body-sm" style="max-width:480px;margin:0.75rem auto 0;color:var(--muted);">
-            Choose a targeted single formula or get all three together in our complete daily routine.
+            Build your custom routine by adding individual formulas or complete sets to your cart.
           </p>
         </div>
 
-        <div class="products__grid">
-          <!-- Product 1 -->
-          <div class="product-card reveal">
-            <div class="product-card__img">
-              <img src="https://images.unsplash.com/photo-1620916566398-39f1143ab7be?w=800&q=80" alt="Anna Glow Serum" />
-            </div>
-            <div class="product-card__body">
-              <div class="product-card__top">
-                <h3>Anna Glow Serum</h3>
-                <span class="product-card__price">$38</span>
+        <!-- SECTION 1: CORE ROUTINE & SETS (3 PRODUCTS) -->
+        <div class="product-subsection">
+          <h3 class="product-subsection__title">Core Routine &amp; Sets</h3>
+          <div class="products__grid">
+            <!-- Product 1 -->
+            <article class="product-card reveal">
+              <div class="product-card__img">
+                <img src="https://images.unsplash.com/photo-1620916566398-39f1143ab7be?w=800&q=80" alt="Anna Glow Serum" />
               </div>
-              <p class="product-card__desc">30ml · Fades stubborn dark spots, calms breakouts, and hydrates all day without greasiness.</p>
-              <div class="product-card__actions">
-                <a href="https://paystack.shop/pay/ttmy5riro9" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Buy Now</a>
-                <a href="https://wa.me/2349137114631?text=Hi%20Anna%2C%20I%20want%20to%20order%20the%20Anna%20Glow%20Serum" target="_blank" rel="noopener noreferrer" class="btn btn-outline-dark">WhatsApp</a>
+              <div class="product-card__body">
+                <div class="product-card__top">
+                  <h3>Anna Glow Serum</h3>
+                  <span class="product-card__price">$38</span>
+                </div>
+                <p class="product-card__desc">30ml · Fades stubborn dark spots, calms breakouts, and hydrates all day without greasiness.</p>
+                <div class="product-card__actions">
+                  <button type="button" class="btn btn-primary" data-add-cart data-id="anna-glow-serum" data-name="Anna Glow Serum" data-price="38" data-img="https://images.unsplash.com/photo-1620916566398-39f1143ab7be?w=400&q=80">Add to Cart</button>
+                  <a href="https://paystack.shop/pay/ttmy5riro9" target="_blank" rel="noopener noreferrer" class="btn btn-outline-dark">Buy Now</a>
+                </div>
               </div>
-            </div>
-          </div>
+            </article>
 
-          <!-- Product 2 (Featured Set) -->
-          <div class="product-card product-card--featured reveal">
-            <span class="product-card__badge">Best Value · Save $16</span>
-            <div class="product-card__img">
-              <img src="https://images.unsplash.com/photo-1556228578-0d85b1a4d571?w=800&q=80" alt="Complete 3-Step Set" />
-            </div>
-            <div class="product-card__body">
-              <div class="product-card__top">
-                <h3>Complete 3-Step Set</h3>
-                <span class="product-card__price">$88</span>
+            <!-- Product 2 (Featured Set) -->
+            <article class="product-card product-card--featured reveal">
+              <span class="product-card__badge">Best Value · Save $13</span>
+              <div class="product-card__img">
+                <img src="https://images.unsplash.com/photo-1556228578-0d85b1a4d571?w=800&q=80" alt="Complete 3-Step Set" />
               </div>
-              <p class="product-card__desc">Includes Honey &amp; Aloe Cleanser, Anna Glow Serum (30ml), and Barrier Moisture Cream.</p>
-              <div class="product-card__actions">
-                <a href="https://paystack.shop/pay/g8v-n49gsg" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Buy Set</a>
-                <a href="https://wa.me/2349137114631?text=Hi%20Anna%2C%20I%20want%20to%20order%20the%20Complete%203-Step%20Set" target="_blank" rel="noopener noreferrer" class="btn btn-outline-dark">WhatsApp</a>
+              <div class="product-card__body">
+                <div class="product-card__top">
+                  <h3>Complete 3-Step Set</h3>
+                  <span class="product-card__price">$88</span>
+                </div>
+                <p class="product-card__desc">Includes Honey &amp; Aloe Cleanser, Anna Glow Serum (30ml), and Barrier Moisture Cream.</p>
+                <div class="product-card__actions">
+                  <button type="button" class="btn btn-primary" data-add-cart data-id="complete-3-step-set" data-name="Complete 3-Step Set" data-price="88" data-img="https://images.unsplash.com/photo-1556228578-0d85b1a4d571?w=400&q=80">Add to Cart</button>
+                  <a href="https://paystack.shop/pay/g8v-n49gsg" target="_blank" rel="noopener noreferrer" class="btn btn-outline-dark">Buy Set</a>
+                </div>
               </div>
-            </div>
-          </div>
+            </article>
 
-          <!-- Product 3 -->
-          <div class="product-card reveal">
-            <div class="product-card__img">
-              <img src="https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?w=800&q=80" alt="Honey & Aloe Cleanser" />
-            </div>
-            <div class="product-card__body">
-              <div class="product-card__top">
-                <h3>Honey &amp; Aloe Cleanser</h3>
-                <span class="product-card__price">$28</span>
+            <!-- Product 3 -->
+            <article class="product-card reveal">
+              <div class="product-card__img">
+                <img src="https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?w=800&q=80" alt="Honey & Aloe Cleanser" />
               </div>
-              <p class="product-card__desc">120ml · Clears excess oil, dirt, and acne bacteria without stripping or drying dark skin.</p>
-              <div class="product-card__actions">
-                <a href="https://paystack.shop/pay/7xyl68om93" class="btn btn-primary">Buy Now</a>
-                <a href="https://wa.me/2349137114631?text=Hi%20Anna%2C%20I%20want%20to%20order%20the%20Honey%20%26%20Aloe%20Cleanser" target="_blank" rel="noopener noreferrer" class="btn btn-outline-dark">WhatsApp</a>
+              <div class="product-card__body">
+                <div class="product-card__top">
+                  <h3>Honey &amp; Aloe Cleanser</h3>
+                  <span class="product-card__price">$28</span>
+                </div>
+                <p class="product-card__desc">120ml · Clears excess oil, dirt, and acne bacteria without stripping or drying dark skin.</p>
+                <div class="product-card__actions">
+                  <button type="button" class="btn btn-primary" data-add-cart data-id="honey-aloe-cleanser" data-name="Honey &amp; Aloe Cleanser" data-price="28" data-img="https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?w=400&q=80">Add to Cart</button>
+                  <a href="https://paystack.shop/pay/7xyl68om93" target="_blank" rel="noopener noreferrer" class="btn btn-outline-dark">Buy Now</a>
+                </div>
               </div>
-            </div>
+            </article>
+          </div>
+        </div>
+
+        <!-- SECTION 2: TARGETED TREATMENTS (4 PRODUCTS) -->
+        <div class="product-subsection">
+          <h3 class="product-subsection__title">Targeted Treatments</h3>
+          <div class="products__grid products__grid--4">
+            <!-- Product 4 -->
+            <article class="product-card reveal">
+              <div class="product-card__img">
+                <img src="https://images.unsplash.com/photo-1608571423902-eed4a5ad8108?w=800&q=80" alt="Niacinamide Spot Serum" />
+              </div>
+              <div class="product-card__body">
+                <div class="product-card__top">
+                  <h3>Niacinamide Spot Serum</h3>
+                  <span class="product-card__price">$34</span>
+                </div>
+                <p class="product-card__desc">30ml · Balances excess oil, refines pores, and fades post-blemish marks.</p>
+                <div class="product-card__actions">
+                  <button type="button" class="btn btn-primary" data-add-cart data-id="niacinamide-spot-serum" data-name="Niacinamide Spot Serum" data-price="34" data-img="https://images.unsplash.com/photo-1608571423902-eed4a5ad8108?w=400&q=80">Add to Cart</button>
+                </div>
+              </div>
+            </article>
+
+            <!-- Product 5 -->
+            <article class="product-card reveal">
+              <div class="product-card__img">
+                <img src="https://images.unsplash.com/photo-1617897903246-719242758050?w=800&q=80" alt="Vitamin C Radiance Drops" />
+              </div>
+              <div class="product-card__body">
+                <div class="product-card__top">
+                  <h3>Vitamin C Radiance Drops</h3>
+                  <span class="product-card__price">$40</span>
+                </div>
+                <p class="product-card__desc">30ml · High-potency antioxidant concentrate to brighten dull, uneven skin tone.</p>
+                <div class="product-card__actions">
+                  <button type="button" class="btn btn-primary" data-add-cart data-id="vitamin-c-drops" data-name="Vitamin C Radiance Drops" data-price="40" data-img="https://images.unsplash.com/photo-1617897903246-719242758050?w=400&q=80">Add to Cart</button>
+                </div>
+              </div>
+            </article>
+
+            <!-- Product 6 -->
+            <article class="product-card reveal">
+              <div class="product-card__img">
+                <img src="https://images.unsplash.com/photo-1611930022073-b7a4ba5fcccd?w=800&q=80" alt="BHA Breakout Rescue Gel" />
+              </div>
+              <div class="product-card__body">
+                <div class="product-card__top">
+                  <h3>BHA Breakout Rescue Gel</h3>
+                  <span class="product-card__price">$30</span>
+                </div>
+                <p class="product-card__desc">20ml · Fast-acting overnight spot gel that calms active blemishes without peeling.</p>
+                <div class="product-card__actions">
+                  <button type="button" class="btn btn-primary" data-add-cart data-id="bha-rescue-gel" data-name="BHA Breakout Rescue Gel" data-price="30" data-img="https://images.unsplash.com/photo-1611930022073-b7a4ba5fcccd?w=400&q=80">Add to Cart</button>
+                </div>
+              </div>
+            </article>
+
+            <!-- Product 7 -->
+            <article class="product-card reveal">
+              <div class="product-card__img">
+                <img src="https://images.unsplash.com/photo-1601049541289-9b1b7bbbfe19?w=800&q=80" alt="Pure Rosehip Recovery Oil" />
+              </div>
+              <div class="product-card__body">
+                <div class="product-card__top">
+                  <h3>Pure Rosehip Recovery Oil</h3>
+                  <span class="product-card__price">$36</span>
+                </div>
+                <p class="product-card__desc">30ml · Cold-pressed botanical facial oil that seals moisture and softens old scars.</p>
+                <div class="product-card__actions">
+                  <button type="button" class="btn btn-primary" data-add-cart data-id="rosehip-recovery-oil" data-name="Pure Rosehip Recovery Oil" data-price="36" data-img="https://images.unsplash.com/photo-1601049541289-9b1b7bbbfe19?w=400&q=80">Add to Cart</button>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+
+        <!-- SECTION 3: CLEANSERS & TONING MISTS (3 PRODUCTS) -->
+        <div class="product-subsection">
+          <h3 class="product-subsection__title">Cleansers &amp; Toning Mists</h3>
+          <div class="products__grid">
+            <!-- Product 8 -->
+            <article class="product-card reveal">
+              <div class="product-card__img">
+                <img src="https://images.unsplash.com/photo-1556228720-195a672e8a03?w=800&q=80" alt="Aloe & Rose Balancing Mist" />
+              </div>
+              <div class="product-card__body">
+                <div class="product-card__top">
+                  <h3>Aloe &amp; Rose Balancing Mist</h3>
+                  <span class="product-card__price">$24</span>
+                </div>
+                <p class="product-card__desc">100ml · Alcohol-free hydrating toner mist that cools skin and preps for serums.</p>
+                <div class="product-card__actions">
+                  <button type="button" class="btn btn-primary" data-add-cart data-id="aloe-rose-mist" data-name="Aloe &amp; Rose Balancing Mist" data-price="24" data-img="https://images.unsplash.com/photo-1556228720-195a672e8a03?w=400&q=80">Add to Cart</button>
+                </div>
+              </div>
+            </article>
+
+            <!-- Product 9 -->
+            <article class="product-card reveal">
+              <div class="product-card__img">
+                <img src="https://images.unsplash.com/photo-1598440947619-2c35fc9aa908?w=800&q=80" alt="Gentle Oat Milk Cleanser" />
+              </div>
+              <div class="product-card__body">
+                <div class="product-card__top">
+                  <h3>Gentle Oat Milk Cleanser</h3>
+                  <span class="product-card__price">$29</span>
+                </div>
+                <p class="product-card__desc">150ml · Creamy daily wash formulated for dry, sensitive, or reactive skin.</p>
+                <div class="product-card__actions">
+                  <button type="button" class="btn btn-primary" data-add-cart data-id="oat-milk-cleanser" data-name="Gentle Oat Milk Cleanser" data-price="29" data-img="https://images.unsplash.com/photo-1598440947619-2c35fc9aa908?w=400&q=80">Add to Cart</button>
+                </div>
+              </div>
+            </article>
+
+            <!-- Product 10 -->
+            <article class="product-card reveal">
+              <div class="product-card__img">
+                <img src="https://images.unsplash.com/photo-1612817288484-6f916006741a?w=800&q=80" alt="Green Tea Exfoliating Polish" />
+              </div>
+              <div class="product-card__body">
+                <div class="product-card__top">
+                  <h3>Green Tea Exfoliating Polish</h3>
+                  <span class="product-card__price">$32</span>
+                </div>
+                <p class="product-card__desc">80g · Smooths rough texture and unclogs pores twice a week without micro-tears.</p>
+                <div class="product-card__actions">
+                  <button type="button" class="btn btn-primary" data-add-cart data-id="green-tea-polish" data-name="Green Tea Exfoliating Polish" data-price="32" data-img="https://images.unsplash.com/photo-1612817288484-6f916006741a?w=400&q=80">Add to Cart</button>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+
+        <!-- SECTION 4: MOISTURIZERS & SUN PROTECTION (3 PRODUCTS) -->
+        <div class="product-subsection">
+          <h3 class="product-subsection__title">Moisturizers &amp; Sun Protection</h3>
+          <div class="products__grid">
+            <!-- Product 11 -->
+            <article class="product-card reveal">
+              <div class="product-card__img">
+                <img src="https://images.unsplash.com/photo-1629198688000-71f23e745b6e?w=800&q=80" alt="Barrier Moisture Cream" />
+              </div>
+              <div class="product-card__body">
+                <div class="product-card__top">
+                  <h3>Barrier Moisture Cream</h3>
+                  <span class="product-card__price">$35</span>
+                </div>
+                <p class="product-card__desc">50ml · Ceramide-rich daily cream that locks in 24-hour hydration with a natural satin finish.</p>
+                <div class="product-card__actions">
+                  <button type="button" class="btn btn-primary" data-add-cart data-id="barrier-moisture-cream" data-name="Barrier Moisture Cream" data-price="35" data-img="https://images.unsplash.com/photo-1629198688000-71f23e745b6e?w=400&q=80">Add to Cart</button>
+                </div>
+              </div>
+            </article>
+
+            <!-- Product 12 -->
+            <article class="product-card reveal">
+              <div class="product-card__img">
+                <img src="https://images.unsplash.com/photo-1556228852-80b6e5eeff06?w=800&q=80" alt="Invisible Daily SPF 50 Gel" />
+              </div>
+              <div class="product-card__body">
+                <div class="product-card__top">
+                  <h3>Invisible Daily SPF 50 Gel</h3>
+                  <span class="product-card__price">$33</span>
+                </div>
+                <p class="product-card__desc">50ml · Zero white-cast broad-spectrum sunscreen that stops dark spots from darkening.</p>
+                <div class="product-card__actions">
+                  <button type="button" class="btn btn-primary" data-add-cart data-id="invisible-spf-50" data-name="Invisible Daily SPF 50 Gel" data-price="33" data-img="https://images.unsplash.com/photo-1556228852-80b6e5eeff06?w=400&q=80">Add to Cart</button>
+                </div>
+              </div>
+            </article>
+
+            <!-- Product 13 -->
+            <article class="product-card reveal">
+              <div class="product-card__img">
+                <img src="https://images.unsplash.com/photo-1599305090598-fe179d501227?w=800&q=80" alt="Overnight Repair Sleeping Mask" />
+              </div>
+              <div class="product-card__body">
+                <div class="product-card__top">
+                  <h3>Overnight Repair Sleeping Mask</h3>
+                  <span class="product-card__price">$42</span>
+                </div>
+                <p class="product-card__desc">60ml · Rich overnight recovery treatment so you wake up with plump, rested skin.</p>
+                <div class="product-card__actions">
+                  <button type="button" class="btn btn-primary" data-add-cart data-id="overnight-repair-mask" data-name="Overnight Repair Sleeping Mask" data-price="42" data-img="https://images.unsplash.com/photo-1599305090598-fe179d501227?w=400&q=80">Add to Cart</button>
+                </div>
+              </div>
+            </article>
           </div>
         </div>
       </div>
@@ -327,7 +523,7 @@
                 <span class="obj-icon">+</span>
               </button>
               <div class="obj-body">
-                <p>All three products contain zero harsh bleaching agents, parabens, or artificial fragrance. The formulas are gentle enough for sensitive skin, though we always recommend a patch test first.</p>
+                <p>Our core products contain zero harsh bleaching agents, parabens, or artificial fragrance. The formulas are gentle enough for sensitive skin, though we always recommend a patch test first.</p>
               </div>
             </div>
             <div class="obj-item">
@@ -345,7 +541,7 @@
                 <span class="obj-icon">+</span>
               </button>
               <div class="obj-body">
-                <p>Each formula works well on its own, so you can start with the Glow Serum or Cleanser. If you are dealing with dark spots, acne, and dryness at the same time, the Complete 3-Step Set gives you faster results and saves you $16.</p>
+                <p>Each formula works well on its own, so you can start with the Glow Serum or Cleanser. If you are dealing with dark spots, acne, and dryness at the same time, the Complete 3-Step Set gives you faster results and saves you $13.</p>
               </div>
             </div>
           </div>
@@ -408,6 +604,28 @@
       <path d="M7.5 12V3M3 7l4.5-4.5L12 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>
   </button>
+
+  <!-- SLIDE-OVER CART DRAWER -->
+  <aside class="cart-drawer" id="cartDrawer" aria-label="Shopping Cart" aria-hidden="true">
+    <div class="cart-drawer__backdrop" id="closeCartBackdrop"></div>
+    <div class="cart-drawer__panel">
+      <div class="cart-drawer__header">
+        <h3>Your Cart (<span id="drawerCartCount">0</span>)</h3>
+        <button type="button" class="cart-drawer__close" id="closeCartBtn" aria-label="Close cart">&times;</button>
+      </div>
+      <div class="cart-drawer__items" id="cartItems">
+        <p class="cart-drawer__empty">Your cart is empty. Add products from the collection to get started.</p>
+      </div>
+      <div class="cart-drawer__footer">
+        <div class="cart-drawer__subtotal">
+          <span>Subtotal</span>
+          <strong id="cartSubtotal">$0.00</strong>
+        </div>
+        <button type="button" class="btn btn-primary" id="checkoutCartBtn" style="width:100%;">Order Cart on WhatsApp</button>
+        <button type="button" class="btn btn-outline-dark" id="clearCartBtn" style="width:100%;margin-top:0.5rem;">Clear Cart</button>
+      </div>
+    </div>
+  </aside>
 
   <script src="script.js" defer></script>
 </body>

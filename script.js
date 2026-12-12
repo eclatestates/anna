@@ -29,7 +29,17 @@ window.addEventListener('scroll', () => {
       ? `translateY(${y * 0.12}px) scale(1.03)`
       : '';
   }
-}, { passive: true });
+function onScroll() {
+  const y = window.scrollY;
+  if (nav) nav.classList.toggle('scrolled', menuOpen || y > 50);
+  if (scBtn) scBtn.classList.toggle('visible', y > 500);
+  if (heroBgImg) {
+    heroBgImg.style.transform = y < window.innerHeight
+      ? `translateY(${y * 0.12}px) scale(1.03)` : '';
+  }
+}
+window.addEventListener('scroll', onScroll, { passive: true });
+onScroll();
 
 if (scBtn) {
   scBtn.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
@@ -48,11 +58,13 @@ document.addEventListener('keydown', e => {
 const revealEls = document.querySelectorAll('.reveal');
 if ('IntersectionObserver' in window) {
   const obs = new IntersectionObserver(entries => {
-    entries.forEach((e, idx) => {
+       entries.forEach((e, idx) => {
       if (e.isIntersecting) {
-        e.target.style.transitionDelay = `${Math.min(idx * 45, 180)}ms`;
-        e.target.classList.add('visible');
-        obs.unobserve(e.target);
+        const el = e.target;
+        el.style.transitionDelay = `${Math.min(idx * 45, 180)}ms`;
+        el.classList.add('visible');
+        setTimeout(() => { el.style.transitionDelay = ''; }, 700);
+        obs.unobserve(el);
       }
     });
   }, { threshold: 0.02, rootMargin: '0px 0px 40px 0px' });
@@ -75,7 +87,9 @@ document.querySelectorAll('a[href^="#"]').forEach(a => {
 
 // Hide broken images instead of showing the broken-image icon
 document.querySelectorAll('img').forEach(img => {
-  img.addEventListener('error', () => { img.style.visibility = 'hidden'; });
+  const hide = () => { img.style.visibility = 'hidden'; };
+  img.addEventListener('error', hide);
+  if (img.complete && img.naturalWidth === 0) hide();
 });
 
 // FAQ accordion
@@ -101,8 +115,11 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
   const STORAGE_KEY = 'anna_skincare_cart';
   let cart = [];
 
-  try {
-    cart = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+   try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    cart = Array.isArray(saved)
+      ? saved.filter(i => i && typeof i.id === 'string' && Number.isFinite(i.price) && Number.isInteger(i.qty) && i.qty > 0)
+      : [];
   } catch (e) {
     cart = [];
   }
@@ -119,7 +136,13 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
   const clearCartBtn = document.getElementById('clearCartBtn');
 
   function saveCart() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(cart));
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cart)); } catch (e) {}
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
   }
 
   function openCart() {
@@ -149,17 +172,17 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
       return;
     }
 
-    cartItemsEl.innerHTML = cart.map((item) => `
+        cartItemsEl.innerHTML = cart.map((item) => `
       <div class="cart-item">
-        <img class="cart-item__img" src="${item.img}" alt="${item.name}" />
+        <img class="cart-item__img" src="${esc(item.img)}" alt="${esc(item.name)}" />
         <div class="cart-item__info">
-          <div class="cart-item__name">${item.name}</div>
+          <div class="cart-item__name">${esc(item.name)}</div>
           <div class="cart-item__price">$${(item.price * item.qty).toFixed(2)} ($${item.price} each)</div>
           <div class="cart-item__controls">
-            <button type="button" class="cart-item__qty-btn" data-cart-dec="${item.id}" aria-label="Decrease quantity">-</button>
+            <button type="button" class="cart-item__qty-btn" data-cart-dec="${esc(item.id)}" aria-label="Decrease quantity">-</button>
             <span>${item.qty}</span>
-            <button type="button" class="cart-item__qty-btn" data-cart-inc="${item.id}" aria-label="Increase quantity">+</button>
-            <button type="button" class="cart-item__remove" data-cart-rem="${item.id}">Remove</button>
+            <button type="button" class="cart-item__qty-btn" data-cart-inc="${esc(item.id)}" aria-label="Increase quantity">+</button>
+            <button type="button" class="cart-item__remove" data-cart-rem="${esc(item.id)}">Remove</button>
           </div>
         </div>
       </div>
@@ -243,3 +266,13 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
 
   renderCart();
 })();
+try {
+  const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+  cart = Array.isArray(saved)
+    ? saved.filter(i => i && typeof i.id === 'string' && Number.isFinite(i.price) && Number.isInteger(i.qty) && i.qty > 0)
+    : [];
+} catch (e) { cart = []; }
+
+function saveCart() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cart)); } catch (e) {}
+}
