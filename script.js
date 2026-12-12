@@ -105,7 +105,7 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
 /* ── SHOPPING CART DRAWER & PAYSTACK CHECKOUT ── */
 (function () {
   // REPLACE THIS WITH YOUR PAYSTACK PUBLIC KEY (Settings > API Keys & Webhooks)
-  const PAYSTACK_PUBLIC_KEY = 'pk_test_YOUR_PUBLIC_KEY_HERE';
+  const PAYSTACK_PUBLIC_KEY = 'pk_live_02a5c29475bd2a44d68e1aa84970afa5ad9cfcce';
   const CURRENCY = 'USD'; // Change to 'NGN' if your Paystack account charges in Naira
 
   const STORAGE_KEY = 'anna_skincare_cart';
