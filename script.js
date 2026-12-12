@@ -20,15 +20,6 @@ function setMenu(open) {
   document.body.style.overflow = open ? 'hidden' : '';
 }
 
-window.addEventListener('scroll', () => {
-  const y = window.scrollY;
-  if (nav) nav.classList.toggle('scrolled', menuOpen || y > 50);
-  if (scBtn) scBtn.classList.toggle('visible', y > 500);
-  if (heroBgImg) {
-    heroBgImg.style.transform = y < window.innerHeight
-      ? `translateY(${y * 0.12}px) scale(1.03)`
-      : '';
-  }
 function onScroll() {
   const y = window.scrollY;
   if (nav) nav.classList.toggle('scrolled', menuOpen || y > 50);
@@ -54,11 +45,11 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && menuOpen) setMenu(false);
 });
 
-// Reveal on scroll (falls back to visible if IntersectionObserver is missing)
+// Reveal on scroll
 const revealEls = document.querySelectorAll('.reveal');
 if ('IntersectionObserver' in window) {
   const obs = new IntersectionObserver(entries => {
-       entries.forEach((e, idx) => {
+    entries.forEach((e, idx) => {
       if (e.isIntersecting) {
         const el = e.target;
         el.style.transitionDelay = `${Math.min(idx * 45, 180)}ms`;
@@ -85,7 +76,7 @@ document.querySelectorAll('a[href^="#"]').forEach(a => {
   });
 });
 
-// Hide broken images instead of showing the broken-image icon
+// Hide broken images
 document.querySelectorAll('img').forEach(img => {
   const hide = () => { img.style.visibility = 'hidden'; };
   img.addEventListener('error', hide);
@@ -115,7 +106,7 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
   const STORAGE_KEY = 'anna_skincare_cart';
   let cart = [];
 
-   try {
+  try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
     cart = Array.isArray(saved)
       ? saved.filter(i => i && typeof i.id === 'string' && Number.isFinite(i.price) && Number.isInteger(i.qty) && i.qty > 0)
@@ -172,7 +163,7 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
       return;
     }
 
-        cartItemsEl.innerHTML = cart.map((item) => `
+    cartItemsEl.innerHTML = cart.map((item) => `
       <div class="cart-item">
         <img class="cart-item__img" src="${esc(item.img)}" alt="${esc(item.name)}" />
         <div class="cart-item__info">
@@ -266,13 +257,3 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
 
   renderCart();
 })();
-try {
-  const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-  cart = Array.isArray(saved)
-    ? saved.filter(i => i && typeof i.id === 'string' && Number.isFinite(i.price) && Number.isInteger(i.qty) && i.qty > 0)
-    : [];
-} catch (e) { cart = []; }
-
-function saveCart() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cart)); } catch (e) {}
-}
