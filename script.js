@@ -101,8 +101,13 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
   });
 });
 
-/* ── SHOPPING CART DRAWER ── */
+
+/* ── SHOPPING CART DRAWER & PAYSTACK CHECKOUT ── */
 (function () {
+  // REPLACE THIS WITH YOUR PAYSTACK PUBLIC KEY (Settings > API Keys & Webhooks)
+  const PAYSTACK_PUBLIC_KEY = 'pk_test_YOUR_PUBLIC_KEY_HERE';
+  const CURRENCY = 'USD'; // Change to 'NGN' if your Paystack account charges in Naira
+
   const STORAGE_KEY = 'anna_skincare_cart';
   let cart = [];
 
@@ -122,9 +127,12 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
   const cartItemsEl = document.getElementById('cartItems');
   const cartCountEl = document.getElementById('cartCount');
   const drawerCartCountEl = document.getElementById('drawerCartCount');
+  const summaryItemCountEl = document.getElementById('summaryItemCount');
   const cartSubtotalEl = document.getElementById('cartSubtotal');
+  const checkoutForm = document.getElementById('cartCheckoutForm');
   const checkoutCartBtn = document.getElementById('checkoutCartBtn');
   const clearCartBtn = document.getElementById('clearCartBtn');
+  const formErrorEl = document.getElementById('cartFormError');
 
   function saveCart() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cart)); } catch (e) {}
@@ -148,13 +156,25 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
     cartDrawer.setAttribute('aria-hidden', 'true');
   }
 
-  function renderCart() {
+  function getTotals() {
     const totalItems = cart.reduce((sum, item) => sum + item.qty, 0);
     const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+    return { totalItems, subtotal };
+  }
+
+  function renderCart() {
+    const { totalItems, subtotal } = getTotals();
 
     if (cartCountEl) cartCountEl.textContent = totalItems;
     if (drawerCartCountEl) drawerCartCountEl.textContent = totalItems;
+    if (summaryItemCountEl) summaryItemCountEl.textContent = totalItems;
     if (cartSubtotalEl) cartSubtotalEl.textContent = `$${subtotal.toFixed(2)}`;
+    if (checkoutCartBtn) {
+      checkoutCartBtn.disabled = cart.length === 0;
+      checkoutCartBtn.textContent = cart.length === 0
+        ? 'Pay Now with Paystack'
+        : `Pay $${subtotal.toFixed(2)} with Paystack`;
+    }
 
     if (!cartItemsEl) return;
 
@@ -242,16 +262,101 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
       cart = [];
       saveCart();
       renderCart();
+      if (formErrorEl) formErrorEl.textContent = '';
     });
   }
 
-  if (checkoutCartBtn) {
-    checkoutCartBtn.addEventListener('click', () => {
-      if (cart.length === 0) return;
-      const lines = cart.map((i) => `- ${i.qty}x ${i.name} ($${(i.price * i.qty).toFixed(2)})`);
-      const total = cart.reduce((sum, i) => sum + i.price * i.qty, 0).toFixed(2);
-      const msg = `Hi Anna, I would like to order:\n${lines.join('\n')}\n\nTotal: $${total}`;
-      window.open(`https://wa.me/2349137114631?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+  if (checkoutForm) {
+    checkoutForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (formErrorEl) formErrorEl.textContent = '';
+
+      if (cart.length === 0) {
+        if (formErrorEl) formErrorEl.textContent = 'Your cart is empty.';
+        return;
+      }
+
+      const fullName = document.getElementById('custName').value.trim();
+      const email = document.getElementById('custEmail').value.trim();
+      const phone = document.getElementById('custPhone').value.trim();
+      const address = document.getElementById('custAddress').value.trim();
+
+      if (!fullName || !email || !phone || !address) {
+        if (formErrorEl) formErrorEl.textContent = 'Please fill in your name, email, phone, and delivery address.';
+        return;
+      }
+
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        if (formErrorEl) formErrorEl.textContent = 'Please enter a valid email address.';
+        return;
+      }
+
+      if (typeof PaystackPop !== 'function') {
+        if (formErrorEl) formErrorEl.textContent = 'Payment system is still loading. Please check your connection and try again.';
+        return;
+      }
+
+      const { totalItems, subtotal } = getTotals();
+      const amountInSubunit = Math.round(subtotal * 100); // Paystack expects cents/kobo
+      const orderSummary = cart.map((i) => `${i.qty}x ${i.name} ($${(i.price * i.qty).toFixed(2)})`).join(' | ');
+      const nameParts = fullName.split(/\s+/);
+      const firstName = nameParts[0] || '';
+      const lastName = nameParts.slice(1).join(' ') || '';
+
+      closeCart();
+
+      const popup = new PaystackPop();
+      popup.newTransaction({
+        key: PAYSTACK_PUBLIC_KEY,
+        email: email,
+        amount: amountInSubunit,
+        currency: CURRENCY,
+        firstName: firstName,
+        lastName: lastName,
+        phone: phone,
+        metadata: {
+          total_items: totalItems,
+          order_items: orderSummary,
+          delivery_address: address,
+          custom_fields: [
+            {
+              display_name: 'Customer Name',
+              variable_name: 'customer_name',
+              value: fullName
+            },
+            {
+              display_name: 'Phone Number',
+              variable_name: 'phone_number',
+              value: phone
+            },
+            {
+              display_name: 'Delivery Address',
+              variable_name: 'delivery_address',
+              value: address
+            },
+            {
+              display_name: 'Total Items',
+              variable_name: 'total_items',
+              value: String(totalItems)
+            },
+            {
+              display_name: 'Items Ordered',
+              variable_name: 'items_ordered',
+              value: orderSummary
+            }
+          ]
+        },
+        onSuccess: (transaction) => {
+          cart = [];
+          saveCart();
+          renderCart();
+          checkoutForm.reset();
+          alert(`Payment successful! Reference: ${transaction.reference}. Your order (${totalItems} item${totalItems > 1 ? 's' : ''}) has been received.`);
+        },
+        onCancel: () => {
+          openCart();
+        }
+      });
     });
   }
 
