@@ -95,3 +95,151 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
     }
   });
 });
+
+/* ── SHOPPING CART DRAWER ── */
+(function () {
+  const STORAGE_KEY = 'anna_skincare_cart';
+  let cart = [];
+
+  try {
+    cart = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+  } catch (e) {
+    cart = [];
+  }
+
+  const cartDrawer = document.getElementById('cartDrawer');
+  const openCartBtn = document.getElementById('openCartBtn');
+  const closeCartBtn = document.getElementById('closeCartBtn');
+  const closeCartBackdrop = document.getElementById('closeCartBackdrop');
+  const cartItemsEl = document.getElementById('cartItems');
+  const cartCountEl = document.getElementById('cartCount');
+  const drawerCartCountEl = document.getElementById('drawerCartCount');
+  const cartSubtotalEl = document.getElementById('cartSubtotal');
+  const checkoutCartBtn = document.getElementById('checkoutCartBtn');
+  const clearCartBtn = document.getElementById('clearCartBtn');
+
+  function saveCart() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(cart));
+  }
+
+  function openCart() {
+    if (!cartDrawer) return;
+    cartDrawer.classList.add('is-open');
+    cartDrawer.setAttribute('aria-hidden', 'false');
+  }
+
+  function closeCart() {
+    if (!cartDrawer) return;
+    cartDrawer.classList.remove('is-open');
+    cartDrawer.setAttribute('aria-hidden', 'true');
+  }
+
+  function renderCart() {
+    const totalItems = cart.reduce((sum, item) => sum + item.qty, 0);
+    const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+
+    if (cartCountEl) cartCountEl.textContent = totalItems;
+    if (drawerCartCountEl) drawerCartCountEl.textContent = totalItems;
+    if (cartSubtotalEl) cartSubtotalEl.textContent = `$${subtotal.toFixed(2)}`;
+
+    if (!cartItemsEl) return;
+
+    if (cart.length === 0) {
+      cartItemsEl.innerHTML = '<p class="cart-drawer__empty">Your cart is empty. Add products from the collection to get started.</p>';
+      return;
+    }
+
+    cartItemsEl.innerHTML = cart.map((item) => `
+      <div class="cart-item">
+        <img class="cart-item__img" src="${item.img}" alt="${item.name}" />
+        <div class="cart-item__info">
+          <div class="cart-item__name">${item.name}</div>
+          <div class="cart-item__price">$${(item.price * item.qty).toFixed(2)} ($${item.price} each)</div>
+          <div class="cart-item__controls">
+            <button type="button" class="cart-item__qty-btn" data-cart-dec="${item.id}" aria-label="Decrease quantity">-</button>
+            <span>${item.qty}</span>
+            <button type="button" class="cart-item__qty-btn" data-cart-inc="${item.id}" aria-label="Increase quantity">+</button>
+            <button type="button" class="cart-item__remove" data-cart-rem="${item.id}">Remove</button>
+          </div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  document.addEventListener('click', (e) => {
+    const addBtn = e.target.closest('[data-add-cart]');
+    if (addBtn) {
+      const id = addBtn.dataset.id;
+      const name = addBtn.dataset.name;
+      const price = parseFloat(addBtn.dataset.price);
+      const img = addBtn.dataset.img || '';
+
+      const existing = cart.find((item) => item.id === id);
+      if (existing) {
+        existing.qty += 1;
+      } else {
+        cart.push({ id, name, price, img, qty: 1 });
+      }
+
+      saveCart();
+      renderCart();
+      openCart();
+      return;
+    }
+
+    const incBtn = e.target.closest('[data-cart-inc]');
+    if (incBtn) {
+      const item = cart.find((i) => i.id === incBtn.dataset.cartInc);
+      if (item) item.qty += 1;
+      saveCart();
+      renderCart();
+      return;
+    }
+
+    const decBtn = e.target.closest('[data-cart-dec]');
+    if (decBtn) {
+      const idx = cart.findIndex((i) => i.id === decBtn.dataset.cartDec);
+      if (idx > -1) {
+        if (cart[idx].qty > 1) {
+          cart[idx].qty -= 1;
+        } else {
+          cart.splice(idx, 1);
+        }
+      }
+      saveCart();
+      renderCart();
+      return;
+    }
+
+    const remBtn = e.target.closest('[data-cart-rem]');
+    if (remBtn) {
+      cart = cart.filter((i) => i.id !== remBtn.dataset.cartRem);
+      saveCart();
+      renderCart();
+    }
+  });
+
+  if (openCartBtn) openCartBtn.addEventListener('click', openCart);
+  if (closeCartBtn) closeCartBtn.addEventListener('click', closeCart);
+  if (closeCartBackdrop) closeCartBackdrop.addEventListener('click', closeCart);
+
+  if (clearCartBtn) {
+    clearCartBtn.addEventListener('click', () => {
+      cart = [];
+      saveCart();
+      renderCart();
+    });
+  }
+
+  if (checkoutCartBtn) {
+    checkoutCartBtn.addEventListener('click', () => {
+      if (cart.length === 0) return;
+      const lines = cart.map((i) => `- ${i.qty}x ${i.name} ($${(i.price * i.qty).toFixed(2)})`);
+      const total = cart.reduce((sum, i) => sum + i.price * i.qty, 0).toFixed(2);
+      const msg = `Hi Anna, I would like to order:\n${lines.join('\n')}\n\nTotal: $${total}`;
+      window.open(`https://wa.me/2349137114631?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+    });
+  }
+
+  renderCart();
+})();
