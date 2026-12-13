@@ -104,9 +104,9 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
 
 /* ── SHOPPING CART DRAWER & FLUTTERWAVE CHECKOUT ── */
 (function () {
-  // PASTE YOUR FLUTTERWAVE PUBLIC KEY HERE (Dashboard > Settings > API Keys). Starts with FLWPUBK-
-  const FLW_PUBLIC_KEY = 'FLWPUBK-REPLACE_ME-X';
-  const CURRENCY = 'USD';
+  // Paystack PUBLIC key (pk_live_... or pk_test_...). Never put your sk_ secret key here.
+  const PAYSTACK_PUBLIC_KEY = 'pk_live_02a5c29475bd2a44d68e1aa84970afa5ad9cfcce';
+  const CURRENCY = 'USD'; // USD must be enabled on your Paystack account
 
   const STORAGE_KEY = 'anna_skincare_cart_usd';
   let cart = [];
@@ -303,57 +303,50 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
         return;
       }
 
-      if (FLW_PUBLIC_KEY.indexOf('REPLACE_ME') !== -1) {
-        if (formErrorEl) formErrorEl.textContent = 'Checkout is not configured yet. Add your Flutterwave public key in script.js.';
-        return;
-      }
-
-      if (typeof FlutterwaveCheckout !== 'function') {
+      if (typeof PaystackPop !== 'function') {
         if (formErrorEl) formErrorEl.textContent = 'Payment system is still loading. Please check your connection and try again.';
         return;
       }
 
       const { totalItems, subtotal } = getTotals();
-      const amount = Math.round(subtotal * 100) / 100; // Flutterwave takes the amount in dollars, not cents
+      const amountInSubunit = Math.round(subtotal * 100); // Paystack wants cents for USD
       const orderSummary = cart.map((i) => `${i.qty}x ${i.name} (${fmt(i.price * i.qty)})`).join(' | ');
-      const txRef = 'anna-' + Date.now() + '-' + Math.floor(Math.random() * 1e6);
+      const nameParts = fullName.split(/\s+/);
+      const firstName = nameParts[0] || '';
+      const lastName = nameParts.slice(1).join(' ') || '';
 
       closeCart();
 
-      FlutterwaveCheckout({
-        public_key: FLW_PUBLIC_KEY,
-        tx_ref: txRef,
-        amount: amount,
+      const popup = new PaystackPop();
+      popup.newTransaction({
+        key: PAYSTACK_PUBLIC_KEY,
+        email: email,
+        amount: amountInSubunit,
         currency: CURRENCY,
-        payment_options: 'card',
-        customer: {
-          email: email,
-          phone_number: phone,
-          name: fullName
-        },
-        meta: {
+        firstName: firstName,
+        lastName: lastName,
+        phone: phone,
+        metadata: {
           total_items: totalItems,
           order_items: orderSummary,
-          delivery_address: address
+          delivery_address: address,
+          custom_fields: [
+            { display_name: 'Customer Name', variable_name: 'customer_name', value: fullName },
+            { display_name: 'Phone Number', variable_name: 'phone_number', value: phone },
+            { display_name: 'Delivery Address', variable_name: 'delivery_address', value: address },
+            { display_name: 'Total Items', variable_name: 'total_items', value: String(totalItems) },
+            { display_name: 'Items Ordered', variable_name: 'items_ordered', value: orderSummary }
+          ]
         },
-        customizations: {
-          title: 'Anna Skincare',
-          description: `${totalItems} item${totalItems > 1 ? 's' : ''}`
+        onSuccess: (transaction) => {
+          cart = [];
+          saveCart();
+          renderCart();
+          checkoutForm.reset();
+          alert(`Payment successful! Reference: ${transaction.reference}. Your order (${totalItems} item${totalItems > 1 ? 's' : ''}) has been received.`);
         },
-        callback: function (response) {
-          if (response && (response.status === 'successful' || response.status === 'completed')) {
-            cart = [];
-            saveCart();
-            renderCart();
-            checkoutForm.reset();
-            alert(`Payment received! Reference: ${txRef}. We will confirm your order by email shortly.`);
-          } else {
-            alert('Payment was not completed. You have not been charged.');
-            openCart();
-          }
-        },
-        onclose: function () {
-          // customer closed the popup
+        onCancel: () => {
+          openCart();
         }
       });
     });
