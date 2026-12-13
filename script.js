@@ -207,7 +207,7 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
     if (addBtn) {
       const id = addBtn.dataset.id;
       const name = addBtn.dataset.name;
-      const price = parseFloat(addBtn.dataset.price);
+            const price = parseFloat(String(addBtn.dataset.price).replace(/,/g, ''));
       const img = addBtn.dataset.img || '';
 
       const existing = cart.find((item) => item.id === id);
@@ -219,7 +219,13 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
 
       saveCart();
       renderCart();
-      openCart();
+            const original = addBtn.textContent;
+      addBtn.textContent = 'Added ✓';
+      addBtn.disabled = true;
+      setTimeout(() => {
+        addBtn.textContent = original;
+        addBtn.disabled = false;
+      }, 1000);
       return;
     }
 
