@@ -102,11 +102,11 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
 });
 
 
-/* ── SHOPPING CART DRAWER & FLUTTERWAVE CHECKOUT ── */
+
+    /* ── SHOPPING CART DRAWER & PAYSTACK CHECKOUT ── */
 (function () {
-  // Paystack PUBLIC key (pk_live_... or pk_test_...). Never put your sk_ secret key here.
   const PAYSTACK_PUBLIC_KEY = 'pk_live_02a5c29475bd2a44d68e1aa84970afa5ad9cfcce';
-  const CURRENCY = 'USD'; // USD must be enabled on your Paystack account
+  const CURRENCY = 'USD'; // Change to 'NGN' if your Paystack account only processes Naira
 
   const STORAGE_KEY = 'anna_skincare_cart_usd';
   let cart = [];
@@ -304,12 +304,12 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
       }
 
       if (typeof PaystackPop !== 'function') {
-        if (formErrorEl) formErrorEl.textContent = 'Payment system is still loading. Please check your connection and try again.';
+        if (formErrorEl) formErrorEl.textContent = 'Paystack is still loading. Please check your connection and try again.';
         return;
       }
 
       const { totalItems, subtotal } = getTotals();
-      const amountInSubunit = Math.round(subtotal * 100); // Paystack wants cents for USD
+      const amountInSubunit = Math.round(subtotal * 100);
       const orderSummary = cart.map((i) => `${i.qty}x ${i.name} (${fmt(i.price * i.qty)})`).join(' | ');
       const nameParts = fullName.split(/\s+/);
       const firstName = nameParts[0] || '';
