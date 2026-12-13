@@ -26,7 +26,7 @@ function onScroll() {
   if (scBtn) scBtn.classList.toggle('visible', y > 500);
   if (heroBgImg) {
     heroBgImg.style.transform = y < window.innerHeight
-      ? `translateY(&#8358;{y * 0.12}px) scale(1.03)` : '';
+            ? `translateY(${y * 0.12}px) scale(1.03)` : '';
   }
 }
 window.addEventListener('scroll', onScroll, { passive: true });
@@ -52,7 +52,7 @@ if ('IntersectionObserver' in window) {
     entries.forEach((e, idx) => {
       if (e.isIntersecting) {
         const el = e.target;
-        el.style.transitionDelay = `&#8358;{Math.min(idx * 45, 180)}ms`;
+               el.style.transitionDelay = `${Math.min(idx * 45, 180)}ms`;
         el.classList.add('visible');
         setTimeout(() => { el.style.transitionDelay = ''; }, 700);
         obs.unobserve(el);
@@ -108,7 +108,7 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
   const PAYSTACK_PUBLIC_KEY = 'pk_live_02a5c29475bd2a44d68e1aa84970afa5ad9cfcce';
   const CURRENCY = 'NGN'; // Change to 'NGN' if your Paystack account charges in Naira
 
-  const STORAGE_KEY = 'anna_skincare_cart';
+   const STORAGE_KEY = 'anna_skincare_cart_ngn';
   let cart = [];
 
   try {
@@ -137,7 +137,9 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
   function saveCart() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cart)); } catch (e) {}
   }
-
+  function fmt(n) {
+    return '\u20A6' + Number(n).toLocaleString('en-US');
+  }
   function esc(s) {
     return String(s).replace(/[&<>"']/g, c => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -168,12 +170,12 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
     if (cartCountEl) cartCountEl.textContent = totalItems;
     if (drawerCartCountEl) drawerCartCountEl.textContent = totalItems;
     if (summaryItemCountEl) summaryItemCountEl.textContent = totalItems;
-    if (cartSubtotalEl) cartSubtotalEl.textContent = `&#8358;&#8358;{subtotal.toFixed(2)}`;
+        if (cartSubtotalEl) cartSubtotalEl.textContent = fmt(subtotal);
     if (checkoutCartBtn) {
       checkoutCartBtn.disabled = cart.length === 0;
       checkoutCartBtn.textContent = cart.length === 0
         ? 'Pay Now with Paystack'
-        : `Pay &#8358;&#8358;{subtotal.toFixed(2)} with Paystack`;
+        : `Pay ${fmt(subtotal)} with Paystack`;
     }
 
     if (!cartItemsEl) return;
@@ -183,17 +185,17 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
       return;
     }
 
-    cartItemsEl.innerHTML = cart.map((item) => `
+       cartItemsEl.innerHTML = cart.map((item) => `
       <div class="cart-item">
-        <img class="cart-item__img" src="&#8358;{esc(item.img)}" alt="&#8358;{esc(item.name)}" />
+        <img class="cart-item__img" src="${esc(item.img)}" alt="${esc(item.name)}" />
         <div class="cart-item__info">
-          <div class="cart-item__name">&#8358;{esc(item.name)}</div>
-          <div class="cart-item__price">&#8358;&#8358;{(item.price * item.qty).toFixed(2)} (&#8358;&#8358;{item.price} each)</div>
+          <div class="cart-item__name">${esc(item.name)}</div>
+          <div class="cart-item__price">${fmt(item.price * item.qty)} (${fmt(item.price)} each)</div>
           <div class="cart-item__controls">
-            <button type="button" class="cart-item__qty-btn" data-cart-dec="&#8358;{esc(item.id)}" aria-label="Decrease quantity">-</button>
-            <span>&#8358;{item.qty}</span>
-            <button type="button" class="cart-item__qty-btn" data-cart-inc="&#8358;{esc(item.id)}" aria-label="Increase quantity">+</button>
-            <button type="button" class="cart-item__remove" data-cart-rem="&#8358;{esc(item.id)}">Remove</button>
+            <button type="button" class="cart-item__qty-btn" data-cart-dec="${esc(item.id)}" aria-label="Decrease quantity">-</button>
+            <span>${item.qty}</span>
+            <button type="button" class="cart-item__qty-btn" data-cart-inc="${esc(item.id)}" aria-label="Increase quantity">+</button>
+            <button type="button" class="cart-item__remove" data-cart-rem="${esc(item.id)}">Remove</button>
           </div>
         </div>
       </div>
@@ -286,7 +288,7 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
         return;
       }
 
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+&#8358;/.test(email)) {
+           if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         if (formErrorEl) formErrorEl.textContent = 'Please enter a valid email address.';
         return;
       }
@@ -298,7 +300,7 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
 
       const { totalItems, subtotal } = getTotals();
       const amountInSubunit = Math.round(subtotal * 100); // Paystack expects cents/kobo
-      const orderSummary = cart.map((i) => `&#8358;{i.qty}x &#8358;{i.name} (&#8358;&#8358;{(i.price * i.qty).toFixed(2)})`).join(' | ');
+            const orderSummary = cart.map((i) => `${i.qty}x ${i.name} (${fmt(i.price * i.qty)})`).join(' | ');
       const nameParts = fullName.split(/\s+/);
       const firstName = nameParts[0] || '';
       const lastName = nameParts.slice(1).join(' ') || '';
@@ -351,7 +353,7 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
           saveCart();
           renderCart();
           checkoutForm.reset();
-          alert(`Payment successful! Reference: &#8358;{transaction.reference}. Your order (&#8358;{totalItems} item&#8358;{totalItems > 1 ? 's' : ''}) has been received.`);
+                   alert(`Payment successful! Reference: ${transaction.reference}. Your order (${totalItems} item${totalItems > 1 ? 's' : ''}) has been received.`);
         },
         onCancel: () => {
           openCart();
