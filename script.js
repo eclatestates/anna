@@ -26,7 +26,7 @@ function onScroll() {
   if (scBtn) scBtn.classList.toggle('visible', y > 500);
   if (heroBgImg) {
     heroBgImg.style.transform = y < window.innerHeight
-            ? `translateY(${y * 0.12}px) scale(1.03)` : '';
+      ? `translateY(${y * 0.12}px) scale(1.03)` : '';
   }
 }
 window.addEventListener('scroll', onScroll, { passive: true });
@@ -52,7 +52,7 @@ if ('IntersectionObserver' in window) {
     entries.forEach((e, idx) => {
       if (e.isIntersecting) {
         const el = e.target;
-               el.style.transitionDelay = `${Math.min(idx * 45, 180)}ms`;
+        el.style.transitionDelay = `${Math.min(idx * 45, 180)}ms`;
         el.classList.add('visible');
         setTimeout(() => { el.style.transitionDelay = ''; }, 700);
         obs.unobserve(el);
@@ -102,13 +102,13 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
 });
 
 
-/* ── SHOPPING CART DRAWER & PAYSTACK CHECKOUT ── */
+/* ── SHOPPING CART DRAWER & FLUTTERWAVE CHECKOUT ── */
 (function () {
-  // REPLACE THIS WITH YOUR PAYSTACK PUBLIC KEY (Settings > API Keys & Webhooks)
-  const PAYSTACK_PUBLIC_KEY = 'pk_live_02a5c29475bd2a44d68e1aa84970afa5ad9cfcce';
-  const CURRENCY = 'NGN'; // Change to 'NGN' if your Paystack account charges in Naira
+  // PASTE YOUR FLUTTERWAVE PUBLIC KEY HERE (Dashboard > Settings > API Keys). Starts with FLWPUBK-
+  const FLW_PUBLIC_KEY = 'FLWPUBK-REPLACE_ME-X';
+  const CURRENCY = 'USD';
 
-   const STORAGE_KEY = 'anna_skincare_cart_ngn';
+  const STORAGE_KEY = 'anna_skincare_cart_usd';
   let cart = [];
 
   try {
@@ -137,9 +137,11 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
   function saveCart() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cart)); } catch (e) {}
   }
+
   function fmt(n) {
-    return '\u20A6' + Number(n).toLocaleString('en-US');
+    return '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
+
   function esc(s) {
     return String(s).replace(/[&<>"']/g, c => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -170,12 +172,12 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
     if (cartCountEl) cartCountEl.textContent = totalItems;
     if (drawerCartCountEl) drawerCartCountEl.textContent = totalItems;
     if (summaryItemCountEl) summaryItemCountEl.textContent = totalItems;
-        if (cartSubtotalEl) cartSubtotalEl.textContent = fmt(subtotal);
+    if (cartSubtotalEl) cartSubtotalEl.textContent = fmt(subtotal);
     if (checkoutCartBtn) {
       checkoutCartBtn.disabled = cart.length === 0;
       checkoutCartBtn.textContent = cart.length === 0
-        ? 'Pay Now with Paystack'
-        : `Pay ${fmt(subtotal)} with Paystack`;
+        ? 'Pay Securely'
+        : `Pay ${fmt(subtotal)} Securely`;
     }
 
     if (!cartItemsEl) return;
@@ -185,7 +187,7 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
       return;
     }
 
-       cartItemsEl.innerHTML = cart.map((item) => `
+    cartItemsEl.innerHTML = cart.map((item) => `
       <div class="cart-item">
         <img class="cart-item__img" src="${esc(item.img)}" alt="${esc(item.name)}" />
         <div class="cart-item__info">
@@ -207,7 +209,7 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
     if (addBtn) {
       const id = addBtn.dataset.id;
       const name = addBtn.dataset.name;
-            const price = parseFloat(String(addBtn.dataset.price).replace(/,/g, ''));
+      const price = parseFloat(String(addBtn.dataset.price).replace(/,/g, ''));
       const img = addBtn.dataset.img || '';
 
       const existing = cart.find((item) => item.id === id);
@@ -219,13 +221,15 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
 
       saveCart();
       renderCart();
-            const original = addBtn.textContent;
+
+      const original = addBtn.textContent;
       addBtn.textContent = 'Added ✓';
       addBtn.disabled = true;
       setTimeout(() => {
         addBtn.textContent = original;
         addBtn.disabled = false;
       }, 1000);
+
       return;
     }
 
@@ -294,75 +298,62 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
         return;
       }
 
-           if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         if (formErrorEl) formErrorEl.textContent = 'Please enter a valid email address.';
         return;
       }
 
-      if (typeof PaystackPop !== 'function') {
+      if (FLW_PUBLIC_KEY.indexOf('REPLACE_ME') !== -1) {
+        if (formErrorEl) formErrorEl.textContent = 'Checkout is not configured yet. Add your Flutterwave public key in script.js.';
+        return;
+      }
+
+      if (typeof FlutterwaveCheckout !== 'function') {
         if (formErrorEl) formErrorEl.textContent = 'Payment system is still loading. Please check your connection and try again.';
         return;
       }
 
       const { totalItems, subtotal } = getTotals();
-      const amountInSubunit = Math.round(subtotal * 100); // Paystack expects cents/kobo
-            const orderSummary = cart.map((i) => `${i.qty}x ${i.name} (${fmt(i.price * i.qty)})`).join(' | ');
-      const nameParts = fullName.split(/\s+/);
-      const firstName = nameParts[0] || '';
-      const lastName = nameParts.slice(1).join(' ') || '';
+      const amount = Math.round(subtotal * 100) / 100; // Flutterwave takes the amount in dollars, not cents
+      const orderSummary = cart.map((i) => `${i.qty}x ${i.name} (${fmt(i.price * i.qty)})`).join(' | ');
+      const txRef = 'anna-' + Date.now() + '-' + Math.floor(Math.random() * 1e6);
 
       closeCart();
 
-      const popup = new PaystackPop();
-      popup.newTransaction({
-        key: PAYSTACK_PUBLIC_KEY,
-        email: email,
-        amount: amountInSubunit,
+      FlutterwaveCheckout({
+        public_key: FLW_PUBLIC_KEY,
+        tx_ref: txRef,
+        amount: amount,
         currency: CURRENCY,
-        firstName: firstName,
-        lastName: lastName,
-        phone: phone,
-        metadata: {
+        payment_options: 'card',
+        customer: {
+          email: email,
+          phone_number: phone,
+          name: fullName
+        },
+        meta: {
           total_items: totalItems,
           order_items: orderSummary,
-          delivery_address: address,
-          custom_fields: [
-            {
-              display_name: 'Customer Name',
-              variable_name: 'customer_name',
-              value: fullName
-            },
-            {
-              display_name: 'Phone Number',
-              variable_name: 'phone_number',
-              value: phone
-            },
-            {
-              display_name: 'Delivery Address',
-              variable_name: 'delivery_address',
-              value: address
-            },
-            {
-              display_name: 'Total Items',
-              variable_name: 'total_items',
-              value: String(totalItems)
-            },
-            {
-              display_name: 'Items Ordered',
-              variable_name: 'items_ordered',
-              value: orderSummary
-            }
-          ]
+          delivery_address: address
         },
-        onSuccess: (transaction) => {
-          cart = [];
-          saveCart();
-          renderCart();
-          checkoutForm.reset();
-                   alert(`Payment successful! Reference: ${transaction.reference}. Your order (${totalItems} item${totalItems > 1 ? 's' : ''}) has been received.`);
+        customizations: {
+          title: 'Anna Skincare',
+          description: `${totalItems} item${totalItems > 1 ? 's' : ''}`
         },
-        onCancel: () => {
-          openCart();
+        callback: function (response) {
+          if (response && (response.status === 'successful' || response.status === 'completed')) {
+            cart = [];
+            saveCart();
+            renderCart();
+            checkoutForm.reset();
+            alert(`Payment received! Reference: ${txRef}. We will confirm your order by email shortly.`);
+          } else {
+            alert('Payment was not completed. You have not been charged.');
+            openCart();
+          }
+        },
+        onclose: function () {
+          // customer closed the popup
         }
       });
     });
