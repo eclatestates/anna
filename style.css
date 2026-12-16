@@ -789,3 +789,37 @@ h3 {
   color: #B42318;
   min-height: 1.1em;
 }
+
+/* ── PRODUCT DETAILS MODAL (add at the very bottom of style.css) ── */
+.product-card__actions .btn-outline-dark { background: transparent; color: var(--green); }
+.pd-modal { position: fixed; inset: 0; z-index: 1200; display: none; align-items: center; justify-content: center; padding: 1rem; }
+.pd-modal.is-open { display: flex; }
+.pd-modal__backdrop { position: absolute; inset: 0; background: rgba(24,38,26,0.6); backdrop-filter: blur(3px); }
+.pd-modal__panel {
+  position: relative; background: var(--surface); border-radius: 18px;
+  width: 100%; max-width: 860px; max-height: 90vh; overflow-y: auto;
+  display: grid; grid-template-columns: 0.9fr 1.1fr; box-shadow: 0 30px 80px rgba(0,0,0,0.35);
+}
+.pd-modal__close {
+  position: absolute; top: 0.6rem; right: 0.8rem; z-index: 2; width: 38px; height: 38px;
+  border: 0; border-radius: 50%; background: rgba(255,255,255,0.9); color: var(--green);
+  font-size: 1.6rem; line-height: 1; cursor: pointer;
+}
+.pd-modal__img { background: var(--bg-soft); min-height: 260px; }
+.pd-modal__img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pd-modal__body { padding: 1.8rem 1.8rem 1.6rem; }
+.pd-modal__head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-right: 2rem; }
+.pd-modal__head h3 { font-size: 1.5rem; color: var(--green); }
+.pd-modal__price { font-weight: 600; color: var(--green); }
+.pd-modal__size { font-size: 0.78rem; color: var(--muted); margin: 0.3rem 0 0.8rem; letter-spacing: 0.04em; }
+.pd-modal__desc { font-size: 0.92rem; line-height: 1.7; color: var(--text-dim); }
+.pd-modal__body h4 { margin: 1.1rem 0 0.35rem; font-size: 0.74rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--green-l); }
+.pd-modal__body p, .pd-modal__body li { font-size: 0.88rem; line-height: 1.65; color: var(--text-dim); }
+.pd-modal__body ul { padding-left: 1.1rem; }
+.pd-modal__actions { margin-top: 1.4rem; }
+.pd-modal__actions .btn { width: 100%; }
+@media (max-width: 700px) {
+  .pd-modal__panel { grid-template-columns: 1fr; max-height: 92vh; }
+  .pd-modal__img { min-height: 0; height: 200px; }
+  .pd-modal__body { padding: 1.3rem; }
+}
