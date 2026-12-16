@@ -102,13 +102,14 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
 });
 
 
-/* ── SHOPPING CART DRAWER & PAYSTACK CHECKOUT ── */
+/* ── LIVE BACKEND INVENTORY, CART & PAYSTACK VERIFICATION ── */
 (function () {
-  // Paystack PUBLIC key (pk_live_... or pk_test_...). Never put your sk_ secret key here.
+  const API_BASE = 'https://anna-skincare-api.onrender.com';
   const PAYSTACK_PUBLIC_KEY = 'pk_live_02a5c29475bd2a44d68e1aa84970afa5ad9cfcce';
-  const CURRENCY = 'USD'; // USD must be enabled on your Paystack account
+  const CURRENCY = 'USD'; // Change to 'NGN' if your Paystack account only processes Naira
 
   const STORAGE_KEY = 'anna_skincare_cart_usd';
+  const stockMap = new Map();
   let cart = [];
 
   try {
@@ -160,6 +161,76 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
     cartDrawer.setAttribute('aria-hidden', 'true');
   }
 
+  function applyStockToCards(productList) {
+    productList.forEach((p) => {
+      stockMap.set(p.id, Number(p.stockQty));
+    });
+
+    document.querySelectorAll('.product-card').forEach((card) => {
+      const addBtn = card.querySelector('[data-add-cart]');
+      if (!addBtn) return;
+      const id = addBtn.dataset.id;
+      if (!stockMap.has(id)) return;
+
+      const qty = stockMap.get(id);
+      const body = card.querySelector('.product-card__body');
+      const actions = card.querySelector('.product-card__actions');
+      let badge = card.querySelector('.product-card__stock');
+
+      if (!badge && body && actions) {
+        badge = document.createElement('span');
+        badge.className = 'product-card__stock';
+        body.insertBefore(badge, actions);
+      }
+
+      if (badge) {
+        badge.classList.remove('product-card__stock--low', 'product-card__stock--out');
+        if (qty <= 0) {
+          badge.textContent = 'Sold Out';
+          badge.classList.add('product-card__stock--out');
+        } else if (qty <= 5) {
+          badge.textContent = `Only ${qty} left`;
+          badge.classList.add('product-card__stock--low');
+        } else {
+          badge.textContent = `In Stock · ${qty} available`;
+        }
+      }
+
+      if (qty <= 0) {
+        addBtn.disabled = true;
+        addBtn.textContent = 'Sold Out';
+      } else {
+        addBtn.disabled = false;
+        if (addBtn.textContent === 'Sold Out') addBtn.textContent = 'Order Now';
+      }
+    });
+
+    // Clamp cart quantities to live available stock
+    cart = cart
+      .map((item) => {
+        if (!stockMap.has(item.id)) return item;
+        const max = stockMap.get(item.id);
+        return max <= 0 ? null : { ...item, qty: Math.min(item.qty, max) };
+      })
+      .filter(Boolean);
+
+    saveCart();
+    renderCart();
+  }
+
+  async function loadLiveProducts() {
+    try {
+      const res = await fetch(`${API_BASE}/api/products`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data.products)) {
+        applyStockToCards(data.products);
+      }
+    } catch (err) {
+      // Backend still waking up or offline; storefront remains usable
+    }
+  }
+
   function getTotals() {
     const totalItems = cart.reduce((sum, item) => sum + item.qty, 0);
     const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
@@ -187,21 +258,25 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
       return;
     }
 
-    cartItemsEl.innerHTML = cart.map((item) => `
-      <div class="cart-item">
-        <img class="cart-item__img" src="${esc(item.img)}" alt="${esc(item.name)}" />
-        <div class="cart-item__info">
-          <div class="cart-item__name">${esc(item.name)}</div>
-          <div class="cart-item__price">${fmt(item.price * item.qty)} (${fmt(item.price)} each)</div>
-          <div class="cart-item__controls">
-            <button type="button" class="cart-item__qty-btn" data-cart-dec="${esc(item.id)}" aria-label="Decrease quantity">-</button>
-            <span>${item.qty}</span>
-            <button type="button" class="cart-item__qty-btn" data-cart-inc="${esc(item.id)}" aria-label="Increase quantity">+</button>
-            <button type="button" class="cart-item__remove" data-cart-rem="${esc(item.id)}">Remove</button>
+    cartItemsEl.innerHTML = cart.map((item) => {
+      const maxStock = stockMap.has(item.id) ? stockMap.get(item.id) : 99;
+      const atMax = item.qty >= maxStock;
+      return `
+        <div class="cart-item">
+          <img class="cart-item__img" src="${esc(item.img)}" alt="${esc(item.name)}" />
+          <div class="cart-item__info">
+            <div class="cart-item__name">${esc(item.name)}</div>
+            <div class="cart-item__price">${fmt(item.price * item.qty)} (${fmt(item.price)} each)</div>
+            <div class="cart-item__controls">
+              <button type="button" class="cart-item__qty-btn" data-cart-dec="${esc(item.id)}" aria-label="Decrease quantity">-</button>
+              <span>${item.qty}</span>
+              <button type="button" class="cart-item__qty-btn" data-cart-inc="${esc(item.id)}" aria-label="Increase quantity" ${atMax ? 'disabled' : ''}>+</button>
+              <button type="button" class="cart-item__remove" data-cart-rem="${esc(item.id)}">Remove</button>
+            </div>
           </div>
         </div>
-      </div>
-    `).join('');
+      `;
+    }).join('');
   }
 
   document.addEventListener('click', (e) => {
@@ -211,10 +286,13 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
       const name = addBtn.dataset.name;
       const price = parseFloat(String(addBtn.dataset.price).replace(/,/g, ''));
       const img = addBtn.dataset.img || '';
+      const maxStock = stockMap.has(id) ? stockMap.get(id) : 99;
+
+      if (maxStock <= 0) return;
 
       const existing = cart.find((item) => item.id === id);
       if (existing) {
-        existing.qty += 1;
+        if (existing.qty < maxStock) existing.qty += 1;
       } else {
         cart.push({ id, name, price, img, qty: 1 });
       }
@@ -236,14 +314,15 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
         addBtn.textContent = original;
         addBtn.disabled = false;
       }, 1000);
-
       return;
     }
 
     const incBtn = e.target.closest('[data-cart-inc]');
     if (incBtn) {
-      const item = cart.find((i) => i.id === incBtn.dataset.cartInc);
-      if (item) item.qty += 1;
+      const id = incBtn.dataset.cartInc;
+      const item = cart.find((i) => i.id === id);
+      const maxStock = stockMap.has(id) ? stockMap.get(id) : 99;
+      if (item && item.qty < maxStock) item.qty += 1;
       saveCart();
       renderCart();
       return;
@@ -286,7 +365,7 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
   }
 
   if (checkoutForm) {
-    checkoutForm.addEventListener('submit', (e) => {
+    checkoutForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (formErrorEl) formErrorEl.textContent = '';
 
@@ -311,57 +390,100 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
       }
 
       if (typeof PaystackPop !== 'function') {
-        if (formErrorEl) formErrorEl.textContent = 'Payment system is still loading. Please check your connection and try again.';
+        if (formErrorEl) formErrorEl.textContent = 'Paystack is still loading. Please check your connection and try again.';
         return;
       }
 
-      const { totalItems, subtotal } = getTotals();
-      const amountInSubunit = Math.round(subtotal * 100); // Paystack wants cents for USD
-      const orderSummary = cart.map((i) => `${i.qty}x ${i.name} (${fmt(i.price * i.qty)})`).join(' | ');
-      const nameParts = fullName.split(/\s+/);
-      const firstName = nameParts[0] || '';
-      const lastName = nameParts.slice(1).join(' ') || '';
+      checkoutCartBtn.disabled = true;
+      checkoutCartBtn.textContent = 'Checking Stock...';
 
-      closeCart();
+      try {
+        // 1. Create server-validated order & verify live stock
+        const orderRes = await fetch(`${API_BASE}/api/orders/checkout`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            customer: { name: fullName, email, phone, address },
+            items: cart.map((i) => ({ id: i.id, qty: i.qty })),
+            currency: CURRENCY
+          })
+        });
 
-      const popup = new PaystackPop();
-      popup.newTransaction({
-        key: PAYSTACK_PUBLIC_KEY,
-        email: email,
-        amount: amountInSubunit,
-        currency: CURRENCY,
-        firstName: firstName,
-        lastName: lastName,
-        phone: phone,
-        metadata: {
-          total_items: totalItems,
-          order_items: orderSummary,
-          delivery_address: address,
-          custom_fields: [
-            { display_name: 'Customer Name', variable_name: 'customer_name', value: fullName },
-            { display_name: 'Phone Number', variable_name: 'phone_number', value: phone },
-            { display_name: 'Delivery Address', variable_name: 'delivery_address', value: address },
-            { display_name: 'Total Items', variable_name: 'total_items', value: String(totalItems) },
-            { display_name: 'Items Ordered', variable_name: 'items_ordered', value: orderSummary }
-          ]
-        },
-        onSuccess: (transaction) => {
-          cart = [];
-          saveCart();
-          renderCart();
-          checkoutForm.reset();
-          alert(`Payment successful! Reference: ${transaction.reference}. Your order (${totalItems} item${totalItems > 1 ? 's' : ''}) has been received.`);
-        },
-        onCancel: () => {
-          openCart();
+        const orderData = await orderRes.json();
+        if (!orderRes.ok) {
+          throw new Error(orderData.error || 'Unable to start checkout.');
         }
-      });
+
+        const { orderId, totalCents } = orderData;
+        const { totalItems } = getTotals();
+        const orderSummary = cart.map((i) => `${i.qty}x ${i.name} (${fmt(i.price * i.qty)})`).join(' | ');
+        const nameParts = fullName.split(/\s+/);
+
+        closeCart();
+
+        // 2. Launch Paystack with server-verified amount
+        const popup = new PaystackPop();
+        popup.newTransaction({
+          key: PAYSTACK_PUBLIC_KEY,
+          email: email,
+          amount: totalCents,
+          currency: CURRENCY,
+          firstName: nameParts[0] || '',
+          lastName: nameParts.slice(1).join(' ') || '',
+          phone: phone,
+          metadata: {
+            order_id: orderId,
+            total_items: totalItems,
+            order_items: orderSummary,
+            delivery_address: address,
+            custom_fields: [
+              { display_name: 'Order ID', variable_name: 'order_id', value: orderId },
+              { display_name: 'Customer Name', variable_name: 'customer_name', value: fullName },
+              { display_name: 'Phone Number', variable_name: 'phone_number', value: phone },
+              { display_name: 'Delivery Address', variable_name: 'delivery_address', value: address },
+              { display_name: 'Items Ordered', variable_name: 'items_ordered', value: orderSummary }
+            ]
+          },
+          onSuccess: async (transaction) => {
+            try {
+              // 3. Verify payment on the server & deduct stock
+              const verifyRes = await fetch(`${API_BASE}/api/orders/verify`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ orderId, reference: transaction.reference })
+              });
+              const verifyData = await verifyRes.json();
+              if (verifyRes.ok && Array.isArray(verifyData.products)) {
+                applyStockToCards(verifyData.products);
+              } else {
+                loadLiveProducts();
+              }
+            } catch (err) {
+              loadLiveProducts();
+            }
+
+            cart = [];
+            saveCart();
+            renderCart();
+            checkoutForm.reset();
+            alert(`Order ${orderId} confirmed! Payment reference: ${transaction.reference}.`);
+          },
+          onCancel: () => {
+            openCart();
+          }
+        });
+      } catch (err) {
+        if (formErrorEl) formErrorEl.textContent = err.message || 'Checkout failed. Please try again.';
+        loadLiveProducts();
+      } finally {
+        renderCart();
+      }
     });
   }
 
   renderCart();
+  loadLiveProducts();
 })();
-
 
 /* ── PRODUCT DETAILS MODAL ── */
 (function () {
@@ -463,7 +585,7 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
       how: 'As the last step of your morning routine, apply generously to face and neck (about two finger-lengths). Reapply every 2 hours in strong sun.'
     },
     'overnight-repair-mask': {
-      size: '50ml',
+      size: '60ml',
       desc: 'A rich sleeping mask that works while you rest to repair, replenish, and wake you up with softer, plumper skin.',
       benefits: ['Deep overnight hydration', 'Supports skin repair while you sleep', 'Softens dry and rough patches', 'Wake up to smoother, glowing skin'],
       texture: 'Thick, cushiony gel-cream that sinks in and leaves a soft, slightly dewy finish.',
@@ -500,6 +622,8 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
     orderBtn.dataset.name = src.dataset.name;
     orderBtn.dataset.price = src.dataset.price;
     orderBtn.dataset.img = src.dataset.img;
+    orderBtn.disabled = src.disabled;
+    orderBtn.textContent = src.disabled ? 'Sold Out' : 'Order Now';
 
     lastFocus = document.activeElement;
     modal.classList.add('is-open');
@@ -524,5 +648,75 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && modal.classList.contains('is-open')) closeModal();
+  });
+})();
+
+/* ── STORE POLICY MODAL ── */
+(function () {
+  const POLICIES = {
+    shipping: {
+      eyebrow: 'Delivery & Dispatch',
+      title: 'Worldwide Shipping Policy',
+      html: `
+        <h4>Order Processing</h4>
+        <p>All verified orders are packed and dispatched within 24 hours (Monday–Saturday). You will receive confirmation once your parcel leaves our facility.</p>
+        <h4>Estimated Delivery Times</h4>
+        <p><strong>Nigeria:</strong> 1–3 business days nationwide via tracked courier.</p>
+        <p><strong>International (US, UK, Canada &amp; Worldwide):</strong> 4–8 business days via express international shipping. Customs duties or local import taxes, if applicable, are covered by the recipient.</p>
+        <h4>Accurate Address</h4>
+        <p>Please ensure your phone number, street address, city, and country are entered accurately at checkout so couriers can reach you without delay.</p>
+      `
+    },
+    refund: {
+      eyebrow: 'Returns & Hygiene',
+      title: 'Refund & Return Policy',
+      html: `
+        <h4>No Returns on Opened Items</h4>
+        <p>For strict hygiene and product safety reasons, <strong>we do not accept returns or issue refunds on any skincare product that has been opened, unsealed, or used</strong>.</p>
+        <h4>Unopened Items &amp; Damaged Deliveries</h4>
+        <p>If your item arrives damaged in transit or you received the wrong product, email <strong>yusufeniola883@gmail.com</strong> within 48 hours of delivery with your Order ID and clear photos so we can send a replacement.</p>
+        <p>Unopened items in their original sealed packaging may be requested for return within 7 days of delivery; return shipping costs are paid by the customer.</p>
+      `
+    },
+    terms: {
+      eyebrow: 'Store Terms',
+      title: 'Terms & Conditions',
+      html: `
+        <h4>Product Use &amp; Patch Testing</h4>
+        <p>Anna Skincare formulas are cosmetic skincare products intended for external use only and are not medical treatments. Always perform a 24-hour patch test before full application and discontinue use if irritation occurs.</p>
+        <h4>Pricing &amp; Inventory</h4>
+        <p>All prices and live stock availability are verified at checkout. Orders are confirmed only after payment verification.</p>
+      `
+    }
+  };
+
+  const modal = document.getElementById('policyModal');
+  if (!modal) return;
+
+  function openPolicy(key) {
+    const data = POLICIES[key];
+    if (!data) return;
+    document.getElementById('policyEyebrow').textContent = data.eyebrow;
+    document.getElementById('policyTitle').textContent = data.title;
+    document.getElementById('policyContent').innerHTML = data.html;
+    modal.classList.add('is-open');
+    modal.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closePolicy() {
+    modal.classList.remove('is-open');
+    modal.setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = '';
+  }
+
+  document.addEventListener('click', (e) => {
+    const trigger = e.target.closest('[data-policy]');
+    if (trigger) { openPolicy(trigger.dataset.policy); return; }
+    if (e.target.closest('[data-policy-close]')) closePolicy();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modal.classList.contains('is-open')) closePolicy();
   });
 })();
