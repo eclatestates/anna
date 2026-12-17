@@ -823,3 +823,116 @@ h3 {
   .pd-modal__img { min-height: 0; height: 200px; }
   .pd-modal__body { padding: 1.3rem; }
 }
+
+/* ── LIVE STOCK BADGES & POLICY MODAL ── */
+.product-card__stock {
+  display: inline-block;
+  align-self: flex-start;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 0.3em 0.75em;
+  border-radius: 100px;
+  background: var(--green-pale);
+  color: var(--green);
+}
+.product-card__stock--low {
+  background: #FEF0C7;
+  color: #B54708;
+}
+.product-card__stock--out {
+  background: #FEE4E2;
+  color: #B42318;
+}
+.product-card .btn:disabled,
+.cart-drawer .btn:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.footer__policy-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: inherit;
+  font-size: 0.78rem;
+  color: rgba(255,255,255,0.45);
+  cursor: pointer;
+  transition: color 0.3s;
+}
+.footer__policy-btn:hover {
+  color: rgba(255,255,255,0.85);
+}
+
+.pd-modal__panel--policy {
+  grid-template-columns: 1fr;
+  max-width: 640px;
+}
+.policy-content {
+  margin-top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+.policy-content h4 {
+  margin-top: 0.65rem;
+}
+
+/* Product Details Modal — Image on the Side */
+.pd-modal__panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  align-items: stretch;
+  overflow: hidden;
+  max-width: 860px;
+  width: 92vw;
+  padding: 0;
+}
+
+.pd-modal__media,
+.pd-modal__img-wrap {
+  width: 100%;
+  height: 100%;
+  min-height: 360px;
+  background: transparent;
+  overflow: hidden;
+}
+
+#pdImg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pd-modal__content,
+.pd-modal__body {
+  padding: 28px 32px;
+  overflow-y: auto;
+  max-height: 85vh;
+}
+
+/* Stack cleanly on small screens */
+@media (max-width: 720px) {
+  .pd-modal__panel {
+    grid-template-columns: 1fr;
+    max-height: 90vh;
+    overflow-y: auto;
+  }
+
+  .pd-modal__media,
+  .pd-modal__img-wrap {
+    min-height: 240px;
+    max-height: 300px;
+  }
+
+  .pd-modal__content,
+  .pd-modal__body {
+    max-height: none;
+    overflow-y: visible;
+    padding: 20px;
+  }
+}
