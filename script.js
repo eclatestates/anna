@@ -78,6 +78,7 @@ document.querySelectorAll('a[href^="#"]').forEach(a => {
 
 // Hide broken images
 document.querySelectorAll('img').forEach(img => {
+  if (img.id === 'pdimg') return; // Product details modal image is handled separately
   const hide = () => { img.style.visibility = 'hidden'; };
   img.addEventListener('error', hide);
   if (img.complete && img.naturalWidth === 0) hide();
@@ -612,6 +613,7 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
     const img = $('pdImg');
     img.src = src.dataset.img.replace('w=400', 'w=800');
     img.alt = src.dataset.name;
+    img.style.visibility = 'visible';
 
     orderBtn.dataset.id = src.dataset.id;
     orderBtn.dataset.name = src.dataset.name;
