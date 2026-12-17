@@ -201,11 +201,10 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
         addBtn.textContent = 'Sold Out';
       } else {
         addBtn.disabled = false;
-        if (addBtn.textContent === 'Sold Out') addBtn.textContent = 'Order Now';
+        if (addBtn.textContent === 'Sold Out') addBtn.textContent = 'Add to Cart';
       }
     });
 
-    // Clamp cart quantities to live available stock
     cart = cart
       .map((item) => {
         if (!stockMap.has(item.id)) return item;
@@ -300,26 +299,6 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
       saveCart();
       renderCart();
 
-     const addBtn = e.target.closest('[data-add-cart]');
-    if (addBtn) {
-      const id = addBtn.dataset.id;
-      const name = addBtn.dataset.name;
-      const price = parseFloat(String(addBtn.dataset.price).replace(/,/g, ''));
-      const img = addBtn.dataset.img || '';
-      const maxStock = stockMap.has(id) ? stockMap.get(id) : 99;
-
-      if (maxStock <= 0) return;
-
-      const existing = cart.find((item) => item.id === id);
-      if (existing) {
-        if (existing.qty < maxStock) existing.qty += 1;
-      } else {
-        cart.push({ id, name, price, img, qty: 1 });
-      }
-
-      saveCart();
-      renderCart();
-
       const original = addBtn.textContent;
       addBtn.textContent = 'Added ✓';
       addBtn.disabled = true;
@@ -332,16 +311,6 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
           addBtn.textContent = original;
           addBtn.disabled = false;
         }
-      }, 1000);
-      return;
-    }
-
-      const original = addBtn.textContent;
-      addBtn.textContent = 'Added ✓';
-      addBtn.disabled = true;
-      setTimeout(() => {
-        addBtn.textContent = original;
-        addBtn.disabled = false;
       }, 1000);
       return;
     }
@@ -427,7 +396,6 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
       checkoutCartBtn.textContent = 'Checking Stock...';
 
       try {
-        // 1. Create server-validated order & verify live stock
         const orderRes = await fetch(`${API_BASE}/api/orders/checkout`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -450,7 +418,6 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
 
         closeCart();
 
-        // 2. Launch Paystack with server-verified amount
         const popup = new PaystackPop();
         popup.newTransaction({
           key: PAYSTACK_PUBLIC_KEY,
@@ -475,7 +442,6 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
           },
           onSuccess: async (transaction) => {
             try {
-              // 3. Verify payment on the server & deduct stock
               const verifyRes = await fetch(`${API_BASE}/api/orders/verify`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
