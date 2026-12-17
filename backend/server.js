@@ -2,177 +2,312 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import crypto from 'crypto';
+import pg from 'pg';
+
+const { Pool } = pg;
 
 const app = express();
 const PORT = process.env.PORT || 4000;
 const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY || '';
-const ADMIN_TOKEN = process.env.ADMIN_TOKEN || 'dev-admin-token';
+const ADMIN_TOKEN = process.env.ADMIN_TOKEN;
+const DATABASE_URL = process.env.DATABASE_URL;
 
-app.use(cors());
-app.use(express.json());
+if (!DATABASE_URL) {
+  console.error('Missing DATABASE_URL environment variable.');
+  process.exit(1);
+}
 
-// Authoritative product catalog & live inventory (swap for Postgres/Supabase/SQLite in production)
-const products = new Map([
-  ['anna-glow-serum', { id: 'anna-glow-serum', name: 'Anna Glow Serum', section: 'Core Routine & Sets', priceCents: 3800, stockQty: 15 }],
-  ['complete-3-step-set', { id: 'complete-3-step-set', name: 'Complete 3-Step Set', section: 'Core Routine & Sets', priceCents: 8800, stockQty: 8 }],
-  ['honey-aloe-cleanser', { id: 'honey-aloe-cleanser', name: 'Honey & Aloe Cleanser', section: 'Core Routine & Sets', priceCents: 2800, stockQty: 12 }],
-  ['niacinamide-spot-serum', { id: 'niacinamide-spot-serum', name: 'Niacinamide Spot Serum', section: 'Targeted Treatments', priceCents: 3400, stockQty: 10 }],
-  ['vitamin-c-drops', { id: 'vitamin-c-drops', name: 'Vitamin C Radiance Drops', section: 'Targeted Treatments', priceCents: 4000, stockQty: 7 }],
-  ['bha-rescue-gel', { id: 'bha-rescue-gel', name: 'BHA Breakout Rescue Gel', section: 'Targeted Treatments', priceCents: 3000, stockQty: 9 }],
-  ['rosehip-recovery-oil', { id: 'rosehip-recovery-oil', name: 'Pure Rosehip Recovery Oil', section: 'Targeted Treatments', priceCents: 3600, stockQty: 6 }],
-  ['aloe-rose-mist', { id: 'aloe-rose-mist', name: 'Aloe & Rose Balancing Mist', section: 'Cleansers & Toning Mists', priceCents: 2400, stockQty: 14 }],
-  ['oat-milk-cleanser', { id: 'oat-milk-cleanser', name: 'Gentle Oat Milk Cleanser', section: 'Cleansers & Toning Mists', priceCents: 2900, stockQty: 11 }],
-  ['green-tea-polish', { id: 'green-tea-polish', name: 'Green Tea Exfoliating Polish', section: 'Cleansers & Toning Mists', priceCents: 3200, stockQty: 5 }],
-  ['barrier-moisture-cream', { id: 'barrier-moisture-cream', name: 'Barrier Moisture Cream', section: 'Moisturizers & Sun Protection', priceCents: 3500, stockQty: 9 }],
-  ['invisible-spf-50', { id: 'invisible-spf-50', name: 'Invisible Daily SPF 50 Gel', section: 'Moisturizers & Sun Protection', priceCents: 3300, stockQty: 12 }],
-  ['overnight-repair-mask', { id: 'overnight-repair-mask', name: 'Overnight Repair Sleeping Mask', section: 'Moisturizers & Sun Protection', priceCents: 4200, stockQty: 4 }]
-]);
-
-const orders = new Map();
-
-// 1. Get all products + current stock counts
-app.get('/api/products', (_req, res) => {
-  res.json({ products: Array.from(products.values()) });
+const pool = new Pool({
+  connectionString: DATABASE_URL,
+  ssl: { rejectUnauthorized: false }
 });
 
-// 2. Validate cart, check stock, compute authoritative total, and create a pending order
-app.post('/api/orders/checkout', (req, res) => {
-  const { customer, items, currency = 'USD' } = req.body || {};
+app.use(cors({
+  origin: ['https://eclatestates.github.io', 'http://localhost:5500', 'http://127.0.0.1:5500']
+}));
+app.use(express.json());
+
+const SEED_PRODUCTS = [
+  ['anna-glow-serum', 'Anna Glow Serum', 'Core Routine & Sets', 3800, 18],
+  ['complete-3-step-set', 'Complete 3-Step Set', 'Core Routine & Sets', 8800, 12],
+  ['honey-aloe-cleanser', 'Honey & Aloe Cleanser', 'Core Routine & Sets', 2200, 24],
+  ['niacinamide-spot-serum', 'Niacinamide Spot Serum', 'Targeted Treatments', 3400, 15],
+  ['vitamin-c-drops', 'Vitamin C Radiance Drops', 'Targeted Treatments', 4000, 10],
+  ['bha-rescue-gel', 'BHA Breakout Rescue Gel', 'Targeted Treatments', 3000, 14],
+  ['rosehip-recovery-oil', 'Pure Rosehip Recovery Oil', 'Targeted Treatments', 3600, 9],
+  ['aloe-rose-mist', 'Aloe & Rose Balancing Mist', 'Cleansers & Toning Mists', 2400, 20],
+  ['oat-milk-cleanser', 'Gentle Oat Milk Cleanser', 'Cleansers & Toning Mists', 2300, 16],
+  ['green-tea-polish', 'Green Tea & Jojoba Polish', 'Cleansers & Toning Mists', 2600, 11],
+  ['barrier-moisture-cream', 'Ceramide Barrier Moisture Cream', 'Moisturizers & Sun Care', 4200, 14],
+  ['invisible-spf-50', 'Invisible Shield SPF 50 Gel', 'Moisturizers & Sun Care', 3200, 19],
+  ['overnight-repair-mask', 'Overnight Peptide Repair Mask', 'Moisturizers & Sun Care', 4500, 8]
+];
+
+async function initDb() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS products (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      section TEXT NOT NULL,
+      price_cents INTEGER NOT NULL,
+      stock_qty INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS orders (
+      id TEXT PRIMARY KEY,
+      customer_json JSONB NOT NULL,
+      items_json JSONB NOT NULL,
+      total_cents INTEGER NOT NULL,
+      currency TEXT NOT NULL,
+      status TEXT NOT NULL,
+      reference TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      paid_at TIMESTAMPTZ
+    );
+  `);
+
+  for (const [id, name, section, priceCents, stockQty] of SEED_PRODUCTS) {
+    await pool.query(
+      `INSERT INTO products (id, name, section, price_cents, stock_qty)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (id) DO NOTHING`,
+      [id, name, section, priceCents, stockQty]
+    );
+  }
+}
+
+function formatProduct(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    section: row.section,
+    priceCents: row.price_cents,
+    stockQty: row.stock_qty
+  };
+}
+
+async function getAllProducts() {
+  const { rows } = await pool.query('SELECT * FROM products ORDER BY name ASC');
+  return rows.map(formatProduct);
+}
+
+// 1. Public catalog + live stock endpoint
+app.get('/api/products', async (_req, res) => {
+  try {
+    const products = await getAllProducts();
+    res.json({ products });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to load products.' });
+  }
+});
+
+// 2. Create server-validated order & verify stock before opening Paystack
+app.post('/api/orders/checkout', async (req, res) => {
+  const { customer, items, currency = 'NGN' } = req.body || {};
 
   if (!customer?.name || !customer?.email || !customer?.phone || !customer?.address) {
-    return res.status(400).json({ error: 'Customer name, email, phone, and delivery address are required.' });
+    return res.status(400).json({ error: 'Customer name, email, phone, and address are required.' });
   }
   if (!Array.isArray(items) || items.length === 0) {
-    return res.status(400).json({ error: 'Cart cannot be empty.' });
+    return res.status(400).json({ error: 'Cart is empty.' });
   }
 
-  let totalCents = 0;
-  const lineItems = [];
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
 
-  for (const rawItem of items) {
-    const prod = products.get(rawItem.id);
-    const qty = Number(rawItem.qty);
+    let totalCents = 0;
+    const normalizedItems = [];
 
-    if (!prod) {
-      return res.status(400).json({ error: `Unknown product: ${rawItem.id}` });
-    }
-    if (!Number.isInteger(qty) || qty <= 0) {
-      return res.status(400).json({ error: `Invalid quantity for ${prod.name}` });
-    }
-    if (prod.stockQty < qty) {
-      return res.status(409).json({
-        error: prod.stockQty === 0
-          ? `${prod.name} is sold out.`
-          : `Only ${prod.stockQty} left of ${prod.name}.`
+    for (const raw of items) {
+      const qty = Number(raw?.qty);
+      if (!raw?.id || !Number.isInteger(qty) || qty <= 0) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: 'Invalid cart item quantity.' });
+      }
+
+      const { rows } = await client.query('SELECT * FROM products WHERE id = $1', [raw.id]);
+      const prod = rows[0];
+      if (!prod) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: `Unknown product: ${raw.id}` });
+      }
+      if (prod.stock_qty < qty) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({
+          error: `Only ${prod.stock_qty} left for ${prod.name}.`
+        });
+      }
+
+      totalCents += prod.price_cents * qty;
+      normalizedItems.push({
+        id: prod.id,
+        name: prod.name,
+        qty,
+        unitPriceCents: prod.price_cents
       });
     }
 
-    const lineTotalCents = prod.priceCents * qty;
-    totalCents += lineTotalCents;
-    lineItems.push({
-      id: prod.id,
-      name: prod.name,
-      qty,
-      unitPriceCents: prod.priceCents,
-      lineTotalCents
-    });
+    const orderId = 'ORD-' + crypto.randomBytes(4).toString('hex').toUpperCase();
+
+    await client.query(
+      `INSERT INTO orders (id, customer_json, items_json, total_cents, currency, status)
+       VALUES ($1, $2::jsonb, $3::jsonb, $4, $5, 'pending')`,
+      [
+        orderId,
+        JSON.stringify({
+          name: String(customer.name).trim(),
+          email: String(customer.email).trim(),
+          phone: String(customer.phone).trim(),
+          address: String(customer.address).trim()
+        }),
+        JSON.stringify(normalizedItems),
+        totalCents,
+        currency
+      ]
+    );
+
+    await client.query('COMMIT');
+    res.status(201).json({ orderId, totalCents, currency });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error(err);
+    res.status(500).json({ error: 'Failed to create order.' });
+  } finally {
+    client.release();
   }
-
-  const orderId = 'ORD-' + crypto.randomBytes(4).toString('hex').toUpperCase();
-  const order = {
-    orderId,
-    customer,
-    items: lineItems,
-    totalCents,
-    currency,
-    status: 'pending_payment',
-    paymentReference: null,
-    createdAt: new Date().toISOString()
-  };
-
-  orders.set(orderId, order);
-  return res.status(201).json({ orderId, totalCents, currency, items: lineItems });
 });
 
-// 3. Verify payment with Paystack on the server, finalize order, and deduct stock
+// 3. Verify Paystack payment on the server & atomically deduct stock
 app.post('/api/orders/verify', async (req, res) => {
   const { orderId, reference } = req.body || {};
-  const order = orders.get(orderId);
-
-  if (!order) {
-    return res.status(404).json({ error: 'Order not found.' });
-  }
-  if (order.status === 'paid') {
-    return res.json({ status: 'paid', order });
-  }
-  if (!reference || typeof reference !== 'string') {
-    return res.status(400).json({ error: 'Payment reference is required.' });
+  if (!orderId || !reference) {
+    return res.status(400).json({ error: 'orderId and reference are required.' });
   }
   if (!PAYSTACK_SECRET_KEY) {
-    return res.status(500).json({ error: 'Server PAYSTACK_SECRET_KEY is not configured.' });
+    return res.status(500).json({ error: 'Server missing PAYSTACK_SECRET_KEY.' });
   }
 
+  const client = await pool.connect();
   try {
-    const psRes = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
-      headers: { Authorization: `Bearer ${PAYSTACK_SECRET_KEY}` }
-    });
-    const psData = await psRes.json();
-
-    if (!psRes.ok || !psData?.status || psData?.data?.status !== 'success') {
-      return res.status(400).json({ error: 'Payment could not be verified with Paystack.' });
+    const { rows } = await client.query('SELECT * FROM orders WHERE id = $1', [orderId]);
+    const order = rows[0];
+    if (!order) {
+      return res.status(404).json({ error: 'Order not found.' });
+    }
+    if (order.status === 'paid') {
+      const products = await getAllProducts();
+      return res.json({ status: 'paid', orderId, products });
     }
 
-    const paidAmount = Number(psData.data.amount);
-    if (paidAmount < order.totalCents) {
+    const paystackRes = await fetch(
+      `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
+      {
+        headers: { Authorization: `Bearer ${PAYSTACK_SECRET_KEY}` }
+      }
+    );
+    const paystackJson = await paystackRes.json();
+    const tx = paystackJson?.data;
+
+    if (!paystackRes.ok || !paystackJson?.status || tx?.status !== 'success') {
+      return res.status(402).json({ error: 'Payment verification failed with Paystack.' });
+    }
+
+    const paidAmount = Number(tx.amount);
+    if (!Number.isFinite(paidAmount) || paidAmount < order.total_cents) {
       return res.status(400).json({ error: 'Paid amount does not match order total.' });
     }
 
-    // Re-check stock before deducting
-    for (const item of order.items) {
-      const prod = products.get(item.id);
-      if (!prod || prod.stockQty < item.qty) {
-        return res.status(409).json({ error: `Insufficient stock to fulfill ${item.name} after payment.` });
+    await client.query('BEGIN');
+
+    for (const item of order.items_json) {
+      const updated = await client.query(
+        `UPDATE products
+         SET stock_qty = GREATEST(0, stock_qty - $1)
+         WHERE id = $2`,
+        [item.qty, item.id]
+      );
+      if (updated.rowCount === 0) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: `Product missing during stock deduction: ${item.id}` });
       }
     }
 
-    for (const item of order.items) {
-      const prod = products.get(item.id);
-      prod.stockQty -= item.qty;
-    }
+    await client.query(
+      `UPDATE orders
+       SET status = 'paid', reference = $1, paid_at = NOW()
+       WHERE id = $2`,
+      [reference, orderId]
+    );
 
-    order.status = 'paid';
-    order.paymentReference = reference;
-    order.paidAt = new Date().toISOString();
+    await client.query('COMMIT');
 
-    return res.json({ status: 'paid', order, products: Array.from(products.values()) });
+    const products = await getAllProducts();
+    res.json({ status: 'paid', orderId, reference, products });
   } catch (err) {
-    return res.status(502).json({ error: 'Error verifying transaction with Paystack.' });
+    await client.query('ROLLBACK');
+    console.error(err);
+    res.status(502).json({ error: 'Error verifying payment.' });
+  } finally {
+    client.release();
   }
 });
 
-// 4. Protected admin route to view orders and adjust stock
-app.get('/api/admin/orders', (req, res) => {
+// 4. Protected admin routes to view orders and update stock
+app.get('/api/admin/orders', async (req, res) => {
   const auth = req.headers.authorization || '';
-  if (auth !== `Bearer ${ADMIN_TOKEN}`) {
+  if (!ADMIN_TOKEN || auth !== `Bearer ${ADMIN_TOKEN}`) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
-  res.json({ orders: Array.from(orders.values()), products: Array.from(products.values()) });
+  try {
+    const [ordersRes, products] = await Promise.all([
+      pool.query('SELECT * FROM orders ORDER BY created_at DESC'),
+      getAllProducts()
+    ]);
+    res.json({ orders: ordersRes.rows, products });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to load admin data.' });
+  }
 });
 
-app.patch('/api/admin/products/:id/stock', (req, res) => {
+app.patch('/api/admin/products/:id/stock', async (req, res) => {
   const auth = req.headers.authorization || '';
-  if (auth !== `Bearer ${ADMIN_TOKEN}`) {
+  if (!ADMIN_TOKEN || auth !== `Bearer ${ADMIN_TOKEN}`) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
-  const prod = products.get(req.params.id);
+
   const stockQty = Number(req.body?.stockQty);
-  if (!prod || !Number.isInteger(stockQty) || stockQty < 0) {
-    return res.status(400).json({ error: 'Invalid product ID or stockQty.' });
+  if (!Number.isInteger(stockQty) || stockQty < 0) {
+    return res.status(400).json({ error: 'Invalid stockQty.' });
   }
-  prod.stockQty = stockQty;
-  res.json({ product: prod });
+
+  try {
+    const { rows } = await pool.query(
+      `UPDATE products
+       SET stock_qty = $1
+       WHERE id = $2
+       RETURNING *`,
+      [stockQty, req.params.id]
+    );
+    if (!rows[0]) {
+      return res.status(404).json({ error: 'Product not found.' });
+    }
+    res.json({ product: formatProduct(rows[0]) });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to update stock.' });
+  }
 });
 
-app.listen(PORT, () => {
-  console.log(`Anna Skincare backend running on http://localhost:${PORT}`);
-});
+initDb()
+  .then(() => {
+    app.listen(PORT, () => {
+      console.log(`Anna Skincare backend running on port ${PORT}`);
+    });
+  })
+  .catch((err) => {
+    console.error('Database initialization failed:', err);
+    process.exit(1);
+  });
