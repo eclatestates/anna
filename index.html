@@ -581,13 +581,12 @@
   </main>
 
   <!-- FOOTER -->
-  <footer class="footer">
-    <div class="container footer__inner">
-      <div class="footer__logo">ANNA<span>.</span></div>
-      <p class="footer__copy">&copy; <span id="year"></span> Anna Skincare.</p>
-      <nav class="footer__links">
+  <nav class="footer__links">
         <a href="#products">Products</a>
         <a href="#about">About</a>
+        <button type="button" class="footer__policy-btn" data-policy="shipping">Shipping</button>
+        <button type="button" class="footer__policy-btn" data-policy="refund">Refund Policy</button>
+        <button type="button" class="footer__policy-btn" data-policy="terms">Terms</button>
         <a href="mailto:yusufeniola883@gmail.com">Contact</a>
       </nav>
     </div>
@@ -663,11 +662,22 @@
         <h4>How to Use</h4>
         <p id="pdHow"></p>
         <div class="pd-modal__actions">
-          <button type="button" class="btn btn-primary" id="pdOrderBtn" data-add-cart data-open-cart data-id="" data-name="" data-price="" data-img="">Order Now</button>
+          <button type="button" class="btn btn-primary" id="pdOrderBtn" data-add-cart data-open-cart data-id="" data-name="" data-price="" data-img="">Add to Cart</button>
         </div>
       </div>
     </div>
   </div>
-
+<!-- STORE POLICY MODAL -->
+  <div class="pd-modal" id="policyModal" aria-hidden="true">
+    <div class="pd-modal__backdrop" data-policy-close></div>
+    <div class="pd-modal__panel pd-modal__panel--policy" role="dialog" aria-modal="true" aria-labelledby="policyTitle">
+      <button type="button" class="pd-modal__close" data-policy-close aria-label="Close policy">&times;</button>
+      <div class="pd-modal__body">
+        <div class="divider"><span class="eyebrow" id="policyEyebrow">Store Policy</span></div>
+        <h3 id="policyTitle"></h3>
+        <div id="policyContent" class="policy-content"></div>
+      </div>
+    </div>
+  </div>
 </body>
 </html>

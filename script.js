@@ -300,12 +300,41 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
       saveCart();
       renderCart();
 
-      if (addBtn.hasAttribute('data-open-cart')) {
-        const pd = document.getElementById('pdModal');
-        if (pd) { pd.classList.remove('is-open'); pd.setAttribute('aria-hidden', 'true'); document.body.style.overflow = ''; }
-        openCart();
-        return;
+     const addBtn = e.target.closest('[data-add-cart]');
+    if (addBtn) {
+      const id = addBtn.dataset.id;
+      const name = addBtn.dataset.name;
+      const price = parseFloat(String(addBtn.dataset.price).replace(/,/g, ''));
+      const img = addBtn.dataset.img || '';
+      const maxStock = stockMap.has(id) ? stockMap.get(id) : 99;
+
+      if (maxStock <= 0) return;
+
+      const existing = cart.find((item) => item.id === id);
+      if (existing) {
+        if (existing.qty < maxStock) existing.qty += 1;
+      } else {
+        cart.push({ id, name, price, img, qty: 1 });
       }
+
+      saveCart();
+      renderCart();
+
+      const original = addBtn.textContent;
+      addBtn.textContent = 'Added ✓';
+      addBtn.disabled = true;
+      setTimeout(() => {
+        const currentStock = stockMap.has(id) ? stockMap.get(id) : 99;
+        if (currentStock <= 0) {
+          addBtn.textContent = 'Sold Out';
+          addBtn.disabled = true;
+        } else {
+          addBtn.textContent = original;
+          addBtn.disabled = false;
+        }
+      }, 1000);
+      return;
+    }
 
       const original = addBtn.textContent;
       addBtn.textContent = 'Added ✓';
@@ -623,7 +652,7 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
     orderBtn.dataset.price = src.dataset.price;
     orderBtn.dataset.img = src.dataset.img;
     orderBtn.disabled = src.disabled;
-    orderBtn.textContent = src.disabled ? 'Sold Out' : 'Order Now';
+    orderBtn.textContent = src.disabled ? 'Sold Out' : 'Add to Cart';
 
     lastFocus = document.activeElement;
     modal.classList.add('is-open');
