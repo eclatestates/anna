@@ -204,34 +204,20 @@ async function markOrderPaid({ orderId, reference, paidAmount, paidCurrency }) {
       return { ok: false, status: 409, error: 'Payment reference already used.' };
     }
 
-    for (const item of order.items_json) {
-      const updated = await client.query(
-        `UPDATE products
-         SET stock_qty = GREATEST(0, stock_qty - $1)
-         WHERE id = $2`,
-        [item.qty, item.id]
-      );
-      if (updated.rowCount === 0) {
-        await client.query('ROLLBACK');
-        return { ok: false, status: 404, error: `Product missing: ${item.id}` };
-      }
-    }
-
-    await client.query(
-      `UPDATE orders
-       SET status = 'paid', reference = $1, paid_at = NOW()
-       WHERE id = $2`,
-      [reference, orderId]
-    );
-
-    await client.query('COMMIT');
-    return { ok: true, alreadyPaid: false, orderId, reference };
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
+   const sorted = [...order.items_json].sort((a, b) => a.id.localeCompare(b.id));
+let enough = true;
+for (const item of sorted) {
+  const { rows: pr } = await client.query('SELECT stock_qty FROM products WHERE id = $1 FOR UPDATE', [item.id]);
+  if (!pr[0]) { await client.query('ROLLBACK'); return { ok: false, status: 404, error: `Product missing: ${item.id}` }; }
+  if (pr[0].stock_qty < item.qty) enough = false;
+}
+if (!enough) {
+  await client.query(`UPDATE orders SET status='needs_review', reference=$1, paid_at=NOW() WHERE id=$2`, [reference, orderId]);
+  await client.query('COMMIT');
+  return { ok: true, needsReview: true, orderId, reference };
+}
+for (const item of sorted) {
+  await client.query('UPDATE products SET stock_qty = stock_qty - $1 WHERE id = $2', [item.qty, item.id]);
 }
 
 // 0. Health check (for Render + uptime monitors)
@@ -252,12 +238,8 @@ app.get('/api/products', rateLimit({ windowMs: 60_000, max: 60 }), async (_req, 
 
 // 2. Create server-validated order & verify stock before opening Paystack
 app.post('/api/orders/checkout', rateLimit({ windowMs: 60_000, max: 15 }), async (req, res) => {
-  const { customer, items, currency = 'USD' } = req.body || {};
-  const normalizedCurrency = String(currency).toUpperCase();
-
-  if (!ALLOWED_CURRENCIES.has(normalizedCurrency)) {
-    return res.status(400).json({ error: 'Unsupported currency.' });
-  }
+ const { customer, items } = req.body || {};
+const normalizedCurrency = 'USD'; // the server decides, never the browser
 
   const name = String(customer?.name || '').trim();
   const email = String(customer?.email || '').trim();
@@ -370,18 +352,13 @@ app.post('/api/orders/verify', rateLimit({ windowMs: 60_000, max: 20 }), async (
     if (!paystackRes.ok || !paystackJson?.status || tx?.status !== 'success') {
       return res.status(402).json({ error: 'Payment verification failed with Paystack.' });
     }
-
-    const result = await markOrderPaid({
-      orderId,
-      reference,
-      paidAmount: Number(tx.amount),
-      paidCurrency: tx.currency
-    });
-
-    if (!result.ok) {
-      return res.status(result.status).json({ error: result.error });
-    }
-
+if (tx.metadata?.order_id !== orderId) {
+  return res.status(400).json({ error: 'Payment does not belong to this order.' });
+}
+   
+     
+   const r = await markOrderPaid({ orderId, reference, paidAmount: Number(tx.amount), paidCurrency: tx.currency });
+if (!r.ok) console.error('WEBHOOK REJECTED', orderId, reference, r.error);
     const products = await getAllProducts(true);
     res.json({ status: 'paid', orderId, reference, products });
   } catch (err) {

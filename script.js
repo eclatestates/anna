@@ -78,7 +78,7 @@ document.querySelectorAll('a[href^="#"]').forEach(a => {
 
 // Hide broken images
 document.querySelectorAll('img').forEach(img => {
-  if (img.id === 'pdimg') return; // Product details modal image is handled separately
+  if (img.id === 'pgImg') return; // Product details modal image is handled separately
   const hide = () => { img.style.visibility = 'hidden'; };
   img.addEventListener('error', hide);
   if (img.complete && img.naturalWidth === 0) hide();
@@ -300,18 +300,23 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
 
       if (maxStock <= 0) return;
 
-      const existing = cart.find((item) => item.id === id);
-      if (existing) {
-        if (existing.qty < maxStock) existing.qty += 1;
-      } else {
-        cart.push({ id, name, price, img, qty: 1 });
-      }
+     const existing = cart.find((item) => item.id === id);
+let added = true;
 
+if (existing) {
+  if (existing.qty < maxStock) {
+    existing.qty += 1;
+  } else {
+    added = false;
+  }
+} else {
+  cart.push({ id, name, price, img, qty: 1 });
+}
       saveCart();
       renderCart();
 
       const original = addBtn.textContent;
-      addBtn.textContent = 'Added ✓';
+      addBtn.textContent = added ? 'Added ✓' : 'Max in cart';
       addBtn.disabled = true;
       setTimeout(() => {
         const currentStock = stockMap.has(id) ? stockMap.get(id) : 99;
@@ -451,29 +456,38 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
               { display_name: 'Items Ordered', variable_name: 'items_ordered', value: orderSummary }
             ]
           },
-          onSuccess: async (transaction) => {
-            try {
-              const verifyRes = await fetch(`${API_BASE}/api/orders/verify`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ orderId, reference: transaction.reference })
-              });
-              const verifyData = await verifyRes.json();
-              if (verifyRes.ok && Array.isArray(verifyData.products)) {
-                applyStockToCards(verifyData.products);
-              } else {
-                loadLiveProducts();
-              }
-            } catch (err) {
-              loadLiveProducts();
-            }
+        onSuccess: async (transaction) => {
+  let status = 'unverified';
+  try {
+    const verifyRes = await fetch(`${API_BASE}/api/orders/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderId, reference: transaction.reference })
+    });
+    const verifyData = await verifyRes.json().catch(() => ({}));
+    if (verifyRes.ok) {
+      status = verifyData.status || 'paid';
+      if (Array.isArray(verifyData.products)) applyStockToCards(verifyData.products);
+    } else {
+      loadLiveProducts();
+    }
+  } catch (err) {
+    loadLiveProducts();
+  }
 
-            cart = [];
-            saveCart();
-            renderCart();
-            checkoutForm.reset();
-            alert(`Order ${orderId} confirmed! Payment reference: ${transaction.reference}.`);
-          },
+  cart = [];
+  saveCart();
+  renderCart();
+  checkoutForm.reset();
+
+  if (status === 'paid') {
+    alert(`Order ${orderId} confirmed! Payment reference: ${transaction.reference}.`);
+  } else if (status === 'needs_review') {
+    alert(`Payment received for order ${orderId} (ref ${transaction.reference}), but we need to double-check stock. We will contact you shortly.`);
+  } else {
+    alert(`Payment received (ref ${transaction.reference}). We are still confirming order ${orderId}. If you hear nothing within 24 hours, contact us with this reference.`);
+  }
+},
           onCancel: () => {
             openCart();
           }
@@ -629,9 +643,9 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
     orderBtn.dataset.name = src.dataset.name;
     orderBtn.dataset.price = src.dataset.price;
     orderBtn.dataset.img = src.dataset.img;
-    orderBtn.disabled = src.disabled;
-    orderBtn.textContent = src.disabled ? 'Sold Out' : 'Add to Cart';
-
+   const soldOut = src.textContent.trim() === 'Sold Out';
+orderBtn.disabled = soldOut;
+orderBtn.textContent = soldOut ? 'Sold Out' : 'Add to Cart';
     lastFocus = document.activeElement;
     modal.classList.add('is-open');
     modal.setAttribute('aria-hidden', 'false');
