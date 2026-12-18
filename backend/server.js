@@ -204,20 +204,48 @@ async function markOrderPaid({ orderId, reference, paidAmount, paidCurrency }) {
       return { ok: false, status: 409, error: 'Payment reference already used.' };
     }
 
-   const sorted = [...order.items_json].sort((a, b) => a.id.localeCompare(b.id));
-let enough = true;
-for (const item of sorted) {
-  const { rows: pr } = await client.query('SELECT stock_qty FROM products WHERE id = $1 FOR UPDATE', [item.id]);
-  if (!pr[0]) { await client.query('ROLLBACK'); return { ok: false, status: 404, error: `Product missing: ${item.id}` }; }
-  if (pr[0].stock_qty < item.qty) enough = false;
-}
-if (!enough) {
-  await client.query(`UPDATE orders SET status='needs_review', reference=$1, paid_at=NOW() WHERE id=$2`, [reference, orderId]);
-  await client.query('COMMIT');
-  return { ok: true, needsReview: true, orderId, reference };
-}
-for (const item of sorted) {
-  await client.query('UPDATE products SET stock_qty = stock_qty - $1 WHERE id = $2', [item.qty, item.id]);
+    const sorted = [...order.items_json].sort((a, b) => a.id.localeCompare(b.id));
+    let enough = true;
+    for (const item of sorted) {
+      const { rows: pr } = await client.query(
+        'SELECT stock_qty FROM products WHERE id = $1 FOR UPDATE',
+        [item.id]
+      );
+      if (!pr[0]) {
+        await client.query('ROLLBACK');
+        return { ok: false, status: 404, error: `Product missing: ${item.id}` };
+      }
+      if (pr[0].stock_qty < item.qty) enough = false;
+    }
+
+    if (!enough) {
+      await client.query(
+        `UPDATE orders SET status = 'needs_review', reference = $1, paid_at = NOW() WHERE id = $2`,
+        [reference, orderId]
+      );
+      await client.query('COMMIT');
+      return { ok: true, needsReview: true, orderId, reference };
+    }
+
+    for (const item of sorted) {
+      await client.query(
+        'UPDATE products SET stock_qty = stock_qty - $1 WHERE id = $2',
+        [item.qty, item.id]
+      );
+    }
+
+    await client.query(
+      `UPDATE orders SET status = 'paid', reference = $1, paid_at = NOW() WHERE id = $2`,
+      [reference, orderId]
+    );
+    await client.query('COMMIT');
+    return { ok: true, orderId, reference };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 // 0. Health check (for Render + uptime monitors)
