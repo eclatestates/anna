@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import crypto from 'crypto';
 import pg from 'pg';
 
@@ -9,8 +10,13 @@ const { Pool } = pg;
 const app = express();
 const PORT = process.env.PORT || 4000;
 const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY || '';
-const ADMIN_TOKEN = process.env.ADMIN_TOKEN;
+const ADMIN_TOKEN = process.env.ADMIN_TOKEN || '';
 const DATABASE_URL = process.env.DATABASE_URL;
+const ALLOWED_CURRENCIES = new Set(['USD', 'NGN']);
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || 'https://eclatestates.github.io,http://localhost:5500,http://127.0.0.1:5500')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
 
 if (!DATABASE_URL) {
   console.error('Missing DATABASE_URL environment variable.');
@@ -22,10 +28,51 @@ const pool = new Pool({
   ssl: { rejectUnauthorized: false }
 });
 
+app.set('trust proxy', 1);
+app.use(helmet());
 app.use(cors({
-  origin: ['https://eclatestates.github.io', 'http://localhost:5500', 'http://127.0.0.1:5500']
+  origin: (origin, cb) => {
+    if (!origin || ALLOWED_ORIGINS.includes(origin)) return cb(null, true);
+    return cb(new Error('CORS origin not allowed'));
+  }
 }));
-app.use(express.json());
+
+// Keep rawBody strictly for Paystack webhook HMAC verification
+app.use(express.json({
+  limit: '100kb',
+  verify: (req, _res, buf) => {
+    if (req.originalUrl === '/webhooks/paystack') {
+      req.rawBody = buf;
+    }
+  }
+}));
+
+// Lightweight in-memory rate limiter (no Redis needed for V1)
+const rateBuckets = new Map();
+function rateLimit({ windowMs, max }) {
+  return (req, res, next) => {
+    const key = `${req.ip}:${req.path}`;
+    const now = Date.now();
+    const bucket = rateBuckets.get(key);
+    if (!bucket || now > bucket.resetAt) {
+      rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+      return next();
+    }
+    bucket.count += 1;
+    if (bucket.count > max) {
+      return res.status(429).json({ error: 'Too many requests. Please try again shortly.' });
+    }
+    return next();
+  };
+}
+
+// Periodically clear expired rate limit buckets
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of rateBuckets.entries()) {
+    if (now > v.resetAt) rateBuckets.delete(k);
+  }
+}, 5 * 60 * 1000).unref();
 
 const SEED_PRODUCTS = [
   ['anna-glow-serum', 'Anna Glow Serum', 'Core Routine & Sets', 3800, 18],
@@ -50,8 +97,12 @@ async function initDb() {
       name TEXT NOT NULL,
       section TEXT NOT NULL,
       price_cents INTEGER NOT NULL,
-      stock_qty INTEGER NOT NULL
+      stock_qty INTEGER NOT NULL,
+      is_active BOOLEAN NOT NULL DEFAULT TRUE
     );
+
+    ALTER TABLE products
+      ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
 
     CREATE TABLE IF NOT EXISTS orders (
       id TEXT PRIMARY KEY,
@@ -60,16 +111,20 @@ async function initDb() {
       total_cents INTEGER NOT NULL,
       currency TEXT NOT NULL,
       status TEXT NOT NULL,
-      reference TEXT,
+      fulfillment_status TEXT NOT NULL DEFAULT 'unfulfilled',
+      reference TEXT UNIQUE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       paid_at TIMESTAMPTZ
     );
+
+    ALTER TABLE orders
+      ADD COLUMN IF NOT EXISTS fulfillment_status TEXT NOT NULL DEFAULT 'unfulfilled';
   `);
 
   for (const [id, name, section, priceCents, stockQty] of SEED_PRODUCTS) {
     await pool.query(
-      `INSERT INTO products (id, name, section, price_cents, stock_qty)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO products (id, name, section, price_cents, stock_qty, is_active)
+       VALUES ($1, $2, $3, $4, $5, TRUE)
        ON CONFLICT (id) DO NOTHING`,
       [id, name, section, priceCents, stockQty]
     );
@@ -82,35 +137,152 @@ function formatProduct(row) {
     name: row.name,
     section: row.section,
     priceCents: row.price_cents,
-    stockQty: row.stock_qty
+    stockQty: row.stock_qty,
+    isActive: row.is_active
   };
 }
 
-async function getAllProducts() {
-  const { rows } = await pool.query('SELECT * FROM products ORDER BY name ASC');
+async function getAllProducts(onlyActive = true) {
+  const query = onlyActive
+    ? 'SELECT * FROM products WHERE is_active = TRUE ORDER BY name ASC'
+    : 'SELECT * FROM products ORDER BY name ASC';
+  const { rows } = await pool.query(query);
   return rows.map(formatProduct);
 }
 
-// 1. Public catalog + live stock endpoint
-app.get('/api/products', async (_req, res) => {
+function requireAdmin(req, res, next) {
+  const auth = req.headers.authorization || '';
+  if (!ADMIN_TOKEN || auth.length !== `Bearer ${ADMIN_TOKEN}`.length) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+  const ok = crypto.timingSafeEqual(
+    Buffer.from(auth),
+    Buffer.from(`Bearer ${ADMIN_TOKEN}`)
+  );
+  if (!ok) return res.status(401).json({ error: 'Unauthorized' });
+  return next();
+}
+
+// Shared idempotent order fulfillment helper (used by BOTH /verify and /webhooks/paystack)
+async function markOrderPaid({ orderId, reference, paidAmount, paidCurrency }) {
+  const client = await pool.connect();
   try {
-    const products = await getAllProducts();
+    await client.query('BEGIN');
+
+    const { rows } = await client.query(
+      'SELECT * FROM orders WHERE id = $1 FOR UPDATE',
+      [orderId]
+    );
+    const order = rows[0];
+    if (!order) {
+      await client.query('ROLLBACK');
+      return { ok: false, status: 404, error: 'Order not found.' };
+    }
+
+    if (order.status === 'paid') {
+      await client.query('COMMIT');
+      return { ok: true, alreadyPaid: true, orderId, reference: order.reference };
+    }
+
+    if (paidCurrency && String(paidCurrency).toUpperCase() !== order.currency) {
+      await client.query('ROLLBACK');
+      return { ok: false, status: 400, error: 'Payment currency mismatch.' };
+    }
+
+    if (!Number.isFinite(paidAmount) || paidAmount < order.total_cents) {
+      await client.query('ROLLBACK');
+      return { ok: false, status: 400, error: 'Paid amount does not match order total.' };
+    }
+
+    // Check reference hasn't been used by another order
+    const dupRef = await client.query(
+      'SELECT id FROM orders WHERE reference = $1 AND id <> $2',
+      [reference, orderId]
+    );
+    if (dupRef.rowCount > 0) {
+      await client.query('ROLLBACK');
+      return { ok: false, status: 409, error: 'Payment reference already used.' };
+    }
+
+    for (const item of order.items_json) {
+      const updated = await client.query(
+        `UPDATE products
+         SET stock_qty = GREATEST(0, stock_qty - $1)
+         WHERE id = $2`,
+        [item.qty, item.id]
+      );
+      if (updated.rowCount === 0) {
+        await client.query('ROLLBACK');
+        return { ok: false, status: 404, error: `Product missing: ${item.id}` };
+      }
+    }
+
+    await client.query(
+      `UPDATE orders
+       SET status = 'paid', reference = $1, paid_at = NOW()
+       WHERE id = $2`,
+      [reference, orderId]
+    );
+
+    await client.query('COMMIT');
+    return { ok: true, alreadyPaid: false, orderId, reference };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+// 0. Health check (for Render + uptime monitors)
+app.get('/health', (_req, res) => {
+  res.json({ ok: true, timestamp: new Date().toISOString() });
+});
+
+// 1. Public catalog + live stock endpoint
+app.get('/api/products', rateLimit({ windowMs: 60_000, max: 60 }), async (_req, res) => {
+  try {
+    const products = await getAllProducts(true);
     res.json({ products });
   } catch (err) {
-    console.error(err);
+    console.error('GET /api/products failed:', err);
     res.status(500).json({ error: 'Failed to load products.' });
   }
 });
 
 // 2. Create server-validated order & verify stock before opening Paystack
-app.post('/api/orders/checkout', async (req, res) => {
-  const { customer, items, currency = 'NGN' } = req.body || {};
+app.post('/api/orders/checkout', rateLimit({ windowMs: 60_000, max: 15 }), async (req, res) => {
+  const { customer, items, currency = 'USD' } = req.body || {};
+  const normalizedCurrency = String(currency).toUpperCase();
 
-  if (!customer?.name || !customer?.email || !customer?.phone || !customer?.address) {
+  if (!ALLOWED_CURRENCIES.has(normalizedCurrency)) {
+    return res.status(400).json({ error: 'Unsupported currency.' });
+  }
+
+  const name = String(customer?.name || '').trim();
+  const email = String(customer?.email || '').trim();
+  const phone = String(customer?.phone || '').trim();
+  const address = String(customer?.address || '').trim();
+
+  if (!name || !email || !phone || !address) {
     return res.status(400).json({ error: 'Customer name, email, phone, and address are required.' });
   }
-  if (!Array.isArray(items) || items.length === 0) {
-    return res.status(400).json({ error: 'Cart is empty.' });
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ error: 'Invalid email address.' });
+  }
+  if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
+    return res.status(400).json({ error: 'Cart is empty or exceeds item limit.' });
+  }
+
+  // Merge duplicate product IDs so stock limits can't be bypassed
+  const qtyById = new Map();
+  for (const raw of items) {
+    const id = String(raw?.id || '').trim();
+    const qty = Number(raw?.qty);
+    if (!id || !Number.isInteger(qty) || qty <= 0 || qty > 99) {
+      return res.status(400).json({ error: 'Invalid cart item quantity.' });
+    }
+    qtyById.set(id, (qtyById.get(id) || 0) + qty);
   }
 
   const client = await pool.connect();
@@ -120,18 +292,15 @@ app.post('/api/orders/checkout', async (req, res) => {
     let totalCents = 0;
     const normalizedItems = [];
 
-    for (const raw of items) {
-      const qty = Number(raw?.qty);
-      if (!raw?.id || !Number.isInteger(qty) || qty <= 0) {
-        await client.query('ROLLBACK');
-        return res.status(400).json({ error: 'Invalid cart item quantity.' });
-      }
-
-      const { rows } = await client.query('SELECT * FROM products WHERE id = $1', [raw.id]);
+    for (const [id, qty] of qtyById.entries()) {
+      const { rows } = await client.query(
+        'SELECT * FROM products WHERE id = $1 FOR UPDATE',
+        [id]
+      );
       const prod = rows[0];
-      if (!prod) {
+      if (!prod || !prod.is_active) {
         await client.query('ROLLBACK');
-        return res.status(404).json({ error: `Unknown product: ${raw.id}` });
+        return res.status(404).json({ error: `Unavailable product: ${id}` });
       }
       if (prod.stock_qty < qty) {
         await client.query('ROLLBACK');
@@ -157,22 +326,22 @@ app.post('/api/orders/checkout', async (req, res) => {
       [
         orderId,
         JSON.stringify({
-          name: String(customer.name).trim(),
-          email: String(customer.email).trim(),
-          phone: String(customer.phone).trim(),
-          address: String(customer.address).trim()
+          name: name.slice(0, 120),
+          email: email.slice(0, 160),
+          phone: phone.slice(0, 40),
+          address: address.slice(0, 300)
         }),
         JSON.stringify(normalizedItems),
         totalCents,
-        currency
+        normalizedCurrency
       ]
     );
 
     await client.query('COMMIT');
-    res.status(201).json({ orderId, totalCents, currency });
+    res.status(201).json({ orderId, totalCents, currency: normalizedCurrency });
   } catch (err) {
     await client.query('ROLLBACK');
-    console.error(err);
+    console.error('POST /api/orders/checkout failed:', err);
     res.status(500).json({ error: 'Failed to create order.' });
   } finally {
     client.release();
@@ -180,8 +349,9 @@ app.post('/api/orders/checkout', async (req, res) => {
 });
 
 // 3. Verify Paystack payment on the server & atomically deduct stock
-app.post('/api/orders/verify', async (req, res) => {
-  const { orderId, reference } = req.body || {};
+app.post('/api/orders/verify', rateLimit({ windowMs: 60_000, max: 20 }), async (req, res) => {
+  const orderId = String(req.body?.orderId || '').trim();
+  const reference = String(req.body?.reference || '').trim();
   if (!orderId || !reference) {
     return res.status(400).json({ error: 'orderId and reference are required.' });
   }
@@ -189,23 +359,10 @@ app.post('/api/orders/verify', async (req, res) => {
     return res.status(500).json({ error: 'Server missing PAYSTACK_SECRET_KEY.' });
   }
 
-  const client = await pool.connect();
   try {
-    const { rows } = await client.query('SELECT * FROM orders WHERE id = $1', [orderId]);
-    const order = rows[0];
-    if (!order) {
-      return res.status(404).json({ error: 'Order not found.' });
-    }
-    if (order.status === 'paid') {
-      const products = await getAllProducts();
-      return res.json({ status: 'paid', orderId, products });
-    }
-
     const paystackRes = await fetch(
       `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
-      {
-        headers: { Authorization: `Bearer ${PAYSTACK_SECRET_KEY}` }
-      }
+      { headers: { Authorization: `Bearer ${PAYSTACK_SECRET_KEY}` } }
     );
     const paystackJson = await paystackRes.json();
     const tx = paystackJson?.data;
@@ -214,70 +371,80 @@ app.post('/api/orders/verify', async (req, res) => {
       return res.status(402).json({ error: 'Payment verification failed with Paystack.' });
     }
 
-    const paidAmount = Number(tx.amount);
-    if (!Number.isFinite(paidAmount) || paidAmount < order.total_cents) {
-      return res.status(400).json({ error: 'Paid amount does not match order total.' });
+    const result = await markOrderPaid({
+      orderId,
+      reference,
+      paidAmount: Number(tx.amount),
+      paidCurrency: tx.currency
+    });
+
+    if (!result.ok) {
+      return res.status(result.status).json({ error: result.error });
     }
 
-    await client.query('BEGIN');
-
-    for (const item of order.items_json) {
-      const updated = await client.query(
-        `UPDATE products
-         SET stock_qty = GREATEST(0, stock_qty - $1)
-         WHERE id = $2`,
-        [item.qty, item.id]
-      );
-      if (updated.rowCount === 0) {
-        await client.query('ROLLBACK');
-        return res.status(404).json({ error: `Product missing during stock deduction: ${item.id}` });
-      }
-    }
-
-    await client.query(
-      `UPDATE orders
-       SET status = 'paid', reference = $1, paid_at = NOW()
-       WHERE id = $2`,
-      [reference, orderId]
-    );
-
-    await client.query('COMMIT');
-
-    const products = await getAllProducts();
+    const products = await getAllProducts(true);
     res.json({ status: 'paid', orderId, reference, products });
   } catch (err) {
-    await client.query('ROLLBACK');
-    console.error(err);
+    console.error('POST /api/orders/verify failed:', err);
     res.status(502).json({ error: 'Error verifying payment.' });
-  } finally {
-    client.release();
   }
 });
 
-// 4. Protected admin routes to view orders and update stock
-app.get('/api/admin/orders', async (req, res) => {
-  const auth = req.headers.authorization || '';
-  if (!ADMIN_TOKEN || auth !== `Bearer ${ADMIN_TOKEN}`) {
-    return res.status(401).json({ error: 'Unauthorized' });
+// 4. Paystack Webhook (source of truth if customer closes browser early)
+app.post('/webhooks/paystack', async (req, res) => {
+  const signature = req.headers['x-paystack-signature'];
+  if (!PAYSTACK_SECRET_KEY || !signature || !req.rawBody) {
+    return res.sendStatus(401);
   }
+
+  const expected = crypto
+    .createHmac('sha512', PAYSTACK_SECRET_KEY)
+    .update(req.rawBody)
+    .digest('hex');
+
+  if (signature.length !== expected.length ||
+      !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) {
+    return res.sendStatus(401);
+  }
+
+  const event = req.body;
+  if (event?.event === 'charge.success') {
+    const tx = event.data;
+    const orderId = tx?.metadata?.order_id;
+    const reference = tx?.reference;
+    if (orderId && reference) {
+      try {
+        await markOrderPaid({
+          orderId,
+          reference,
+          paidAmount: Number(tx.amount),
+          paidCurrency: tx.currency
+        });
+      } catch (err) {
+        console.error('Webhook markOrderPaid error:', err);
+        return res.sendStatus(500);
+      }
+    }
+  }
+
+  res.sendStatus(200);
+});
+
+// 5. Protected admin routes
+app.get('/api/admin/orders', rateLimit({ windowMs: 60_000, max: 30 }), requireAdmin, async (_req, res) => {
   try {
     const [ordersRes, products] = await Promise.all([
       pool.query('SELECT * FROM orders ORDER BY created_at DESC'),
-      getAllProducts()
+      getAllProducts(false)
     ]);
     res.json({ orders: ordersRes.rows, products });
   } catch (err) {
-    console.error(err);
+    console.error('GET /api/admin/orders failed:', err);
     res.status(500).json({ error: 'Failed to load admin data.' });
   }
 });
 
-app.patch('/api/admin/products/:id/stock', async (req, res) => {
-  const auth = req.headers.authorization || '';
-  if (!ADMIN_TOKEN || auth !== `Bearer ${ADMIN_TOKEN}`) {
-    return res.status(401).json({ error: 'Unauthorized' });
-  }
-
+app.patch('/api/admin/products/:id/stock', rateLimit({ windowMs: 60_000, max: 30 }), requireAdmin, async (req, res) => {
   const stockQty = Number(req.body?.stockQty);
   if (!Number.isInteger(stockQty) || stockQty < 0) {
     return res.status(400).json({ error: 'Invalid stockQty.' });
@@ -285,18 +452,13 @@ app.patch('/api/admin/products/:id/stock', async (req, res) => {
 
   try {
     const { rows } = await pool.query(
-      `UPDATE products
-       SET stock_qty = $1
-       WHERE id = $2
-       RETURNING *`,
+      `UPDATE products SET stock_qty = $1 WHERE id = $2 RETURNING *`,
       [stockQty, req.params.id]
     );
-    if (!rows[0]) {
-      return res.status(404).json({ error: 'Product not found.' });
-    }
+    if (!rows[0]) return res.status(404).json({ error: 'Product not found.' });
     res.json({ product: formatProduct(rows[0]) });
   } catch (err) {
-    console.error(err);
+    console.error('PATCH stock failed:', err);
     res.status(500).json({ error: 'Failed to update stock.' });
   }
 });
