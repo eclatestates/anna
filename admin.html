@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Store Admin</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: #f4f6f4; color: #1a1f1c; padding: 24px; }
+    .wrap { max-width: 1100px; margin: 0 auto; }
+    .card { background: #fff; border: 1px solid #e2e7e3; border-radius: 12px; padding: 20px; margin-bottom: 20px; }
+    h1 { font-size: 1.5rem; margin-bottom: 4px; }
+    h2 { font-size: 1.15rem; margin-bottom: 14px; }
+    .muted { color: #5c6860; font-size: 0.9rem; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    input, select, button { font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid #cbd3cd; }
+    button { background: #183624; color: #fff; border: none; cursor: pointer; font-weight: 600; }
+    button.secondary { background: #e8ece9; color: #183624; }
+    button:hover { opacity: 0.92; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #edf0ee; vertical-align: top; }
+    th { font-size: 0.78rem; text-transform: uppercase; color: #5c6860; letter-spacing: 0.04em; }
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 99px; font-size: 0.75rem; font-weight: 600; }
+    .paid { background: #dcfce7; color: #166534; }
+    .pending { background: #fef9c3; color: #854d0e; }
+    .error { color: #b91c1c; font-size: 0.9rem; margin-top: 8px; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
+    .table-wrap { overflow-x: auto; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- Login Screen -->
+    <div id="loginView" class="card" style="max-width:420px;margin:80px auto;">
+      <h1>Store Admin</h1>
+      <p class="muted" style="margin-bottom:16px;">Enter your Admin Token to manage orders and inventory.</p>
+      <form id="loginForm" class="row">
+        <input type="password" id="tokenInput" placeholder="Admin Token" required style="flex:1;" />
+        <button type="submit">Log In</button>
+      </form>
+      <p id="loginError" class="error"></p>
+    </div>
+
+    <!-- Dashboard -->
+    <div id="dashView" class="hidden">
+      <div class="topbar">
+        <div>
+          <h1>Store Admin</h1>
+          <p class="muted">Live orders &amp; inventory management</p>
+        </div>
+        <div class="row">
+          <button type="button" class="secondary" id="refreshBtn">Refresh</button>
+          <button type="button" class="secondary" id="logoutBtn">Log Out</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Products &amp; Stock</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th>Category</th>
+                <th>Price ($)</th>
+                <th>Stock</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="productsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Orders</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Order</th>
+                <th>Customer</th>
+                <th>Items</th>
+                <th>Total</th>
+                <th>Payment</th>
+                <th>Fulfillment</th>
+              </tr>
+            </thead>
+            <tbody id="ordersBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = 'https://anna-skincare-api.onrender.com';
+    const tokenKey = 'store_admin_token';
+
+    const $ = (id) => document.getElementById(id);
+    const getToken = () => sessionStorage.getItem(tokenKey) || '';
+
+    function esc(str) {
+      return String(str ?? '').replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[c]);
+    }
+
+    async function api(path, options = {}) {
+      const res = await fetch(`${API_BASE}${path}`, {
+        ...options,
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${getToken()}`,
+          ...(options.headers || {})
+        }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+      return data;
+    }
+
+    async function loadDashboard() {
+      const { orders, products } = await api('/api/admin/orders');
+
+      $('productsBody').innerHTML = products.map((p) => `
+        <tr>
+          <td><strong>${esc(p.name)}</strong><br><span class="muted">${esc(p.id)}</span></td>
+          <td>${esc(p.section)}</td>
+          <td><input type="number" step="0.01" min="0" value="${(p.priceCents / 100).toFixed(2)}" id="price-${esc(p.id)}" style="width:90px;"></td>
+          <td><input type="number" min="0" value="${p.stockQty}" id="stock-${esc(p.id)}" style="width:76px;"></td>
+          <td>
+            <select id="active-${esc(p.id)}">
+              <option value="true" ${p.isActive ? 'selected' : ''}>Active</option>
+              <option value="false" ${!p.isActive ? 'selected' : ''}>Hidden</option>
+            </select>
+          </td>
+          <td><button type="button" onclick="saveProduct('${esc(p.id)}')">Save</button></td>
+        </tr>
+      `).join('');
+
+      $('ordersBody').innerHTML = orders.length ? orders.map((o) => {
+        const c = o.customer_json || {};
+        const items = Array.isArray(o.items_json)
+          ? o.items_json.map((i) => `${esc(i.qty)}x ${esc(i.name)}`).join('<br>')
+          : '';
+        const payClass = o.status === 'paid' ? 'paid' : 'pending';
+        return `
+          <tr>
+            <td><strong>${esc(o.id)}</strong><br><span class="muted">${new Date(o.created_at).toLocaleString()}</span></td>
+            <td>${esc(c.name)}<br><span class="muted">${esc(c.email)} · ${esc(c.phone)}<br>${esc(c.address)}</span></td>
+            <td>${items}</td>
+            <td><strong>${esc(o.currency)} ${(o.total_cents / 100).toFixed(2)}</strong></td>
+            <td><span class="badge ${payClass}">${esc(o.status)}</span></td>
+            <td>
+              <select onchange="updateFulfillment('${esc(o.id)}', this.value)">
+                ${['unfulfilled', 'packed', 'shipped', 'delivered', 'cancelled'].map((s) =>
+                  `<option value="${s}" ${o.fulfillment_status === s ? 'selected' : ''}>${s}</option>`
+                ).join('')}
+              </select>
+            </td>
+          </tr>
+        `;
+      }).join('') : '<tr><td colspan="6" class="muted">No orders yet.</td></tr>';
+
+      $('loginView').classList.add('hidden');
+      $('dashView').classList.remove('hidden');
+    }
+
+    async function saveProduct(id) {
+      const stockQty = Number($(`stock-${id}`).value);
+      const priceCents = Math.round(Number($(`price-${id}`).value) * 100);
+      const isActive = $(`active-${id}`).value === 'true';
+      try {
+        await api(`/api/admin/products/${encodeURIComponent(id)}/stock`, {
+          method: 'PATCH',
+          body: JSON.stringify({ stockQty })
+        });
+        await api(`/api/admin/products/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ priceCents, isActive })
+        });
+        alert('Saved.');
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function updateFulfillment(orderId, status) {
+      try {
+        await api(`/api/admin/orders/${encodeURIComponent(orderId)}/fulfillment`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status })
+        });
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    $('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      $('loginError').textContent = '';
+      sessionStorage.setItem(tokenKey, $('tokenInput').value.trim());
+      try {
+        await loadDashboard();
+      } catch (err) {
+        sessionStorage.removeItem(tokenKey);
+        $('loginError').textContent = err.message;
+      }
+    });
+
+    $('refreshBtn').addEventListener('click', () => loadDashboard().catch((e) => alert(e.message)));
+    $('logoutBtn').addEventListener('click', () => {
+      sessionStorage.removeItem(tokenKey);
+      $('dashView').classList.add('hidden');
+      $('loginView').classList.remove('hidden');
+      $('tokenInput').value = '';
+    });
+
+    if (getToken()) {
+      loadDashboard().catch(() => sessionStorage.removeItem(tokenKey));
+    }
+  </script>
+</body>
+</html>

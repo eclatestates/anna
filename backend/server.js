@@ -463,6 +463,59 @@ app.patch('/api/admin/products/:id/stock', rateLimit({ windowMs: 60_000, max: 30
   }
 });
 
+// Update order fulfillment status (unfulfilled -> packed -> shipped -> delivered -> cancelled)
+app.patch('/api/admin/orders/:id/fulfillment', rateLimit({ windowMs: 60_000, max: 30 }), requireAdmin, async (req, res) => {
+  const allowed = new Set(['unfulfilled', 'packed', 'shipped', 'delivered', 'cancelled']);
+  const status = String(req.body?.status || '').toLowerCase();
+  if (!allowed.has(status)) {
+    return res.status(400).json({ error: 'Invalid fulfillment status.' });
+  }
+
+  try {
+    const { rows } = await pool.query(
+      `UPDATE orders SET fulfillment_status = $1 WHERE id = $2 RETURNING *`,
+      [status, req.params.id]
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'Order not found.' });
+    res.json({ order: rows[0] });
+  } catch (err) {
+    console.error('PATCH fulfillment failed:', err);
+    res.status(500).json({ error: 'Failed to update fulfillment status.' });
+  }
+});
+
+// Toggle product active/inactive (hide or show on storefront) + update price
+app.patch('/api/admin/products/:id', rateLimit({ windowMs: 60_000, max: 30 }), requireAdmin, async (req, res) => {
+  const { priceCents, isActive } = req.body || {};
+  const updates = [];
+  const values = [];
+
+  if (priceCents !== undefined) {
+    const p = Number(priceCents);
+    if (!Number.isInteger(p) || p < 0) return res.status(400).json({ error: 'Invalid priceCents.' });
+    values.push(p);
+    updates.push(`price_cents = $${values.length}`);
+  }
+  if (isActive !== undefined) {
+    values.push(Boolean(isActive));
+    updates.push(`is_active = $${values.length}`);
+  }
+  if (updates.length === 0) return res.status(400).json({ error: 'Nothing to update.' });
+
+  values.push(req.params.id);
+  try {
+    const { rows } = await pool.query(
+      `UPDATE products SET ${updates.join(', ')} WHERE id = $${values.length} RETURNING *`,
+      values
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'Product not found.' });
+    res.json({ product: formatProduct(rows[0]) });
+  } catch (err) {
+    console.error('PATCH product failed:', err);
+    res.status(500).json({ error: 'Failed to update product.' });
+  }
+});
+
 initDb()
   .then(() => {
     app.listen(PORT, () => {
