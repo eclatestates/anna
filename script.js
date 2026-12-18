@@ -225,6 +225,25 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
       const data = await res.json();
       if (Array.isArray(data.products)) {
         applyStockToCards(data.products);
+        const priceDollars = (p.priceCents / 100).toFixed(2).replace(/\.00$/, '');
+
+// 1. Update Add to Cart button data-price
+const btn = document.querySelector(`[data-add-cart][data-id="${p.id}"]`);
+if (btn) {
+  btn.dataset.price = (p.priceCents / 100).toFixed(2);
+
+  // 2. Update the visible price on the product card
+  const card = btn.closest('.product-card');
+  const priceEl = card?.querySelector('.product-card__price');
+  if (priceEl) {
+    priceEl.textContent = `$${priceDollars}`;
+  }
+
+  // 3. Hide product card if client set status to "Hidden" (isActive: false)
+  if (card && p.isActive === false) {
+    card.style.display = 'none';
+  }
+}
       }
     } catch (err) {
       // Backend still waking up or offline; storefront remains usable
