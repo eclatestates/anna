@@ -162,9 +162,25 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
     cartDrawer.setAttribute('aria-hidden', 'true');
   }
 
+  function setButtonStockState(btn, qty) {
+    if (!btn) return;
+    btn.dataset.stock = String(qty);
+    if (qty <= 0) {
+      btn.disabled = true;
+      btn.textContent = 'Out of stock';
+      btn.classList.add('is-out-of-stock');
+    } else {
+      btn.disabled = false;
+      btn.classList.remove('is-out-of-stock');
+      if (btn.textContent === 'Out of stock' || btn.textContent === 'Sold Out') {
+        btn.textContent = 'Add to Cart';
+      }
+    }
+  }
+
   function applyStockToCards(productList) {
     productList.forEach((p) => {
-      stockMap.set(p.id, Number(p.stockQty));
+      stockMap.set(p.id, Number(p.stockQty ?? 0));
     });
 
     document.querySelectorAll('.product-card').forEach((card) => {
@@ -187,7 +203,7 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
       if (badge) {
         badge.classList.remove('product-card__stock--low', 'product-card__stock--out');
         if (qty <= 0) {
-          badge.textContent = 'Sold Out';
+          badge.textContent = 'Out of stock';
           badge.classList.add('product-card__stock--out');
         } else if (qty <= 5) {
           badge.textContent = `Only ${qty} left`;
@@ -197,13 +213,7 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
         }
       }
 
-      if (qty <= 0) {
-        addBtn.disabled = true;
-        addBtn.textContent = 'Sold Out';
-      } else {
-        addBtn.disabled = false;
-        if (addBtn.textContent === 'Sold Out') addBtn.textContent = 'Add to Cart';
-      }
+      setButtonStockState(addBtn, qty);
     });
 
     cart = cart
@@ -224,6 +234,9 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
       if (!res.ok) return;
       const data = await res.json();
       if (Array.isArray(data.products)) {
+        const activeIds = new Set(data.products.map((p) => p.id));
+
+        // 1. Update price, visibility, and stock for all active products returned by the API
         data.products.forEach((p) => {
           const priceDollars = (p.priceCents / 100).toFixed(2).replace(/\.00$/, '');
           const btn = document.querySelector(`[data-add-cart][data-id="${p.id}"]`);
@@ -233,14 +246,29 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
           const card = btn.closest('.product-card');
           const priceEl = card?.querySelector('.product-card__price');
           if (priceEl) priceEl.textContent = `$${priceDollars}`;
-          if (card && p.isActive === false) card.style.display = 'none';
+          if (card) card.style.display = p.isActive === false ? 'none' : '';
+
+          const stock = Number(p.stockQty ?? 0);
+          setButtonStockState(btn, stock);
         });
+
+        // 2. Hide any product card NOT in the API response (i.e. set to Hidden in admin)
+        document.querySelectorAll('.product-card').forEach((card) => {
+          const btn = card.querySelector('[data-add-cart]');
+          if (!btn) return;
+          if (!activeIds.has(btn.dataset.id)) {
+            card.style.display = 'none';
+            setButtonStockState(btn, 0);
+          }
+        });
+
         applyStockToCards(data.products);
       }
     } catch (err) {
       console.error('loadLiveProducts failed:', err);
     }
- }
+  }
+
   function getTotals() {
     const totalItems = cart.reduce((sum, item) => sum + item.qty, 0);
     const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
@@ -296,22 +324,30 @@ document.querySelectorAll('.obj-btn').forEach(btn => {
       const name = addBtn.dataset.name;
       const price = parseFloat(String(addBtn.dataset.price).replace(/,/g, ''));
       const img = addBtn.dataset.img || '';
-      const maxStock = stockMap.has(id) ? stockMap.get(id) : 99;
+      const maxStock = stockMap.has(id)
+        ? stockMap.get(id)
+        : (addBtn.dataset.stock !== undefined ? Number(addBtn.dataset.stock) : 99);
 
-      if (maxStock <= 0) return;
+      if (maxStock <= 0) {
+        alert('Sorry, this product is currently out of stock.');
+        setButtonStockState(addBtn, 0);
+        return;
+      }
 
-     const existing = cart.find((item) => item.id === id);
-let added = true;
+      const existing = cart.find((item) => item.id === id);
+      let added = true;
 
-if (existing) {
-  if (existing.qty < maxStock) {
-    existing.qty += 1;
-  } else {
-    added = false;
-  }
-} else {
-  cart.push({ id, name, price, img, qty: 1 });
-}
+      if (existing) {
+        if (existing.qty < maxStock) {
+          existing.qty += 1;
+        } else {
+          added = false;
+          alert(`Only ${maxStock} left in stock.`);
+        }
+      } else {
+        cart.push({ id, name, price, img, qty: 1 });
+      }
+
       saveCart();
       renderCart();
 
@@ -319,13 +355,12 @@ if (existing) {
       addBtn.textContent = added ? 'Added ✓' : 'Max in cart';
       addBtn.disabled = true;
       setTimeout(() => {
-        const currentStock = stockMap.has(id) ? stockMap.get(id) : 99;
-        if (currentStock <= 0) {
-          addBtn.textContent = 'Sold Out';
-          addBtn.disabled = true;
-        } else {
-          addBtn.textContent = original;
-          addBtn.disabled = false;
+        const currentStock = stockMap.has(id)
+          ? stockMap.get(id)
+          : (addBtn.dataset.stock !== undefined ? Number(addBtn.dataset.stock) : 99);
+        setButtonStockState(addBtn, currentStock);
+        if (currentStock > 0) {
+          addBtn.textContent = original === 'Out of stock' || original === 'Sold Out' ? 'Add to Cart' : original;
         }
       }, 1000);
       return;
@@ -336,7 +371,11 @@ if (existing) {
       const id = incBtn.dataset.cartInc;
       const item = cart.find((i) => i.id === id);
       const maxStock = stockMap.has(id) ? stockMap.get(id) : 99;
-      if (item && item.qty < maxStock) item.qty += 1;
+      if (item && item.qty < maxStock) {
+        item.qty += 1;
+      } else if (item) {
+        alert(`Only ${maxStock} left in stock.`);
+      }
       saveCart();
       renderCart();
       return;
@@ -456,38 +495,38 @@ if (existing) {
               { display_name: 'Items Ordered', variable_name: 'items_ordered', value: orderSummary }
             ]
           },
-        onSuccess: async (transaction) => {
-  let status = 'unverified';
-  try {
-    const verifyRes = await fetch(`${API_BASE}/api/orders/verify`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ orderId, reference: transaction.reference })
-    });
-    const verifyData = await verifyRes.json().catch(() => ({}));
-    if (verifyRes.ok) {
-      status = verifyData.status || 'paid';
-      if (Array.isArray(verifyData.products)) applyStockToCards(verifyData.products);
-    } else {
-      loadLiveProducts();
-    }
-  } catch (err) {
-    loadLiveProducts();
-  }
+          onSuccess: async (transaction) => {
+            let status = 'unverified';
+            try {
+              const verifyRes = await fetch(`${API_BASE}/api/orders/verify`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ orderId, reference: transaction.reference })
+              });
+              const verifyData = await verifyRes.json().catch(() => ({}));
+              if (verifyRes.ok) {
+                status = verifyData.status || 'paid';
+                if (Array.isArray(verifyData.products)) applyStockToCards(verifyData.products);
+              } else {
+                loadLiveProducts();
+              }
+            } catch (err) {
+              loadLiveProducts();
+            }
 
-  cart = [];
-  saveCart();
-  renderCart();
-  checkoutForm.reset();
+            cart = [];
+            saveCart();
+            renderCart();
+            checkoutForm.reset();
 
-  if (status === 'paid') {
-    alert(`Order ${orderId} confirmed! Payment reference: ${transaction.reference}.`);
-  } else if (status === 'needs_review') {
-    alert(`Payment received for order ${orderId} (ref ${transaction.reference}), but we need to double-check stock. We will contact you shortly.`);
-  } else {
-    alert(`Payment received (ref ${transaction.reference}). We are still confirming order ${orderId}. If you hear nothing within 24 hours, contact us with this reference.`);
-  }
-},
+            if (status === 'paid') {
+              alert(`Order ${orderId} confirmed! Payment reference: ${transaction.reference}.`);
+            } else if (status === 'needs_review') {
+              alert(`Payment received for order ${orderId} (ref ${transaction.reference}), but we need to double-check stock. We will contact you shortly.`);
+            } else {
+              alert(`Payment received (ref ${transaction.reference}). We are still confirming order ${orderId}. If you hear nothing within 24 hours, contact us with this reference.`);
+            }
+          },
           onCancel: () => {
             openCart();
           }
@@ -643,9 +682,12 @@ if (existing) {
     orderBtn.dataset.name = src.dataset.name;
     orderBtn.dataset.price = src.dataset.price;
     orderBtn.dataset.img = src.dataset.img;
-   const soldOut = src.textContent.trim() === 'Sold Out';
-orderBtn.disabled = soldOut;
-orderBtn.textContent = soldOut ? 'Sold Out' : 'Add to Cart';
+    const label = src.textContent.trim();
+    const soldOut = src.disabled || label === 'Out of stock' || label === 'Sold Out';
+    orderBtn.disabled = soldOut;
+    orderBtn.textContent = soldOut ? 'Out of stock' : 'Add to Cart';
+    orderBtn.classList.toggle('is-out-of-stock', soldOut);
+
     lastFocus = document.activeElement;
     modal.classList.add('is-open');
     modal.setAttribute('aria-hidden', 'false');
