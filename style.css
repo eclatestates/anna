@@ -954,3 +954,9 @@ h3 {
 }
 
 .pd-modal .btn:disabled { opacity: .52; cursor: not-allowed; transform: none; }
+
+button.is-out-of-stock,
+button[disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

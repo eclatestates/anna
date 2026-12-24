@@ -25,7 +25,8 @@ if (!DATABASE_URL) {
 
 const pool = new Pool({
   connectionString: DATABASE_URL,
-  ssl: { rejectUnauthorized: false }
+  ssl: { rejectUnauthorized: false },
+  connectionTimeoutMillis: 10000
 });
 
 app.set('trust proxy', 1);
@@ -41,7 +42,7 @@ app.use(cors({
 app.use(express.json({
   limit: '100kb',
   verify: (req, _res, buf) => {
-    if (req.originalUrl === '/webhooks/paystack') {
+    if (req.originalUrl.split('?')[0] === '/webhooks/paystack') {
       req.rawBody = buf;
     }
   }
@@ -266,8 +267,8 @@ app.get('/api/products', rateLimit({ windowMs: 60_000, max: 60 }), async (_req, 
 
 // 2. Create server-validated order & verify stock before opening Paystack
 app.post('/api/orders/checkout', rateLimit({ windowMs: 60_000, max: 15 }), async (req, res) => {
- const { customer, items } = req.body || {};
-const normalizedCurrency = 'USD'; // the server decides, never the browser
+  const { customer, items } = req.body || {};
+  const normalizedCurrency = 'USD'; // the server decides, never the browser
 
   const name = String(customer?.name || '').trim();
   const email = String(customer?.email || '').trim();
@@ -311,6 +312,10 @@ const normalizedCurrency = 'USD'; // the server decides, never the browser
       if (!prod || !prod.is_active) {
         await client.query('ROLLBACK');
         return res.status(404).json({ error: `Unavailable product: ${id}` });
+      }
+      if (prod.stock_qty <= 0) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: `${prod.name} is out of stock.` });
       }
       if (prod.stock_qty < qty) {
         await client.query('ROLLBACK');
@@ -380,15 +385,24 @@ app.post('/api/orders/verify', rateLimit({ windowMs: 60_000, max: 20 }), async (
     if (!paystackRes.ok || !paystackJson?.status || tx?.status !== 'success') {
       return res.status(402).json({ error: 'Payment verification failed with Paystack.' });
     }
-if (tx.metadata?.order_id !== orderId) {
-  return res.status(400).json({ error: 'Payment does not belong to this order.' });
-}
-   
-     
-   const r = await markOrderPaid({ orderId, reference, paidAmount: Number(tx.amount), paidCurrency: tx.currency });
-if (!r.ok) console.error('WEBHOOK REJECTED', orderId, reference, r.error);
+    if (tx.metadata?.order_id !== orderId) {
+      return res.status(400).json({ error: 'Payment does not belong to this order.' });
+    }
+
+    const r = await markOrderPaid({
+      orderId,
+      reference,
+      paidAmount: Number(tx.amount),
+      paidCurrency: tx.currency
+    });
+    if (!r.ok) {
+      console.error('VERIFY REJECTED', orderId, reference, r.error);
+      return res.status(r.status || 400).json({ error: r.error || 'Order verification failed.' });
+    }
+
     const products = await getAllProducts(true);
-    res.json({ status: 'paid', orderId, reference, products });
+    const status = r.needsReview ? 'needs_review' : 'paid';
+    res.json({ status, orderId, reference, products });
   } catch (err) {
     console.error('POST /api/orders/verify failed:', err);
     res.status(502).json({ error: 'Error verifying payment.' });
@@ -497,7 +511,7 @@ app.patch('/api/admin/products/:id', rateLimit({ windowMs: 60_000, max: 30 }), r
 
   if (priceCents !== undefined) {
     const p = Number(priceCents);
-    if (!Number.isInteger(p) || p < 0) return res.status(400).json({ error: 'Invalid priceCents.' });
+    if (!Number.isInteger(p) || p < 1) return res.status(400).json({ error: 'Invalid priceCents.' });
     values.push(p);
     updates.push(`price_cents = $${values.length}`);
   }
@@ -523,7 +537,7 @@ app.patch('/api/admin/products/:id', rateLimit({ windowMs: 60_000, max: 30 }), r
 
 initDb()
   .then(() => {
-    app.listen(PORT, () => {
+    app.listen(PORT, '0.0.0.0', () => {
       console.log(`Anna Skincare backend running on port ${PORT}`);
     });
   })

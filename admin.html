@@ -425,7 +425,7 @@
     }
 
     function renderKpis() {
-      const paid = state.orders.filter((o) => o.status === 'paid');
+      const paid = state.orders.filter((o) => o.status === 'paid' && o.fulfillment_status !== 'cancelled');
       const revenue = paid.reduce((s, o) => s + Number(o.total_cents || 0), 0);
       const pending = state.orders.filter((o) => o.status === 'pending' || o.status === 'needs_review');
       const active = state.products.filter((p) => p.isActive !== false);
@@ -435,7 +435,8 @@
       $('kpiRevenue').textContent = fmtMoney(revenue);
       $('kpiPaidCount').textContent = `${paid.length} paid order${paid.length === 1 ? '' : 's'}`;
       $('kpiOrders').textContent = state.orders.length;
-      $('kpiPendingCount').textContent = `${pending.length} pending / review`;
+      const review = state.orders.filter((o) => o.status === 'needs_review');
+$('kpiPendingCount').textContent = review.length ? `${review.length} need review` : 'None need review';
       $('kpiActive').textContent = active.length;
       $('kpiHidden').textContent = `${hidden} hidden`;
       $('kpiLowStock').textContent = low.length;
@@ -528,7 +529,7 @@
             <td><strong>${fmtMoney(o.total_cents)}</strong></td>
             <td><span class="badge ${payClass}">${esc(o.status)}</span></td>
             <td>
-              <select data-fulfill-order="${esc(o.id)}">
+              <select data-fulfill-order="${esc(o.id)}" ${(o.status === 'paid' || o.status === 'needs_review') ? '' : 'disabled'}>
                 ${fulfillOpts.map((st) => `<option value="${st}" ${curFulfill === st ? 'selected' : ''}>${st}</option>`).join('')}
               </select>
             </td>
@@ -590,41 +591,53 @@
         render();
         return;
       }
+const saveBtn = e.target.closest('[data-save-product]');
+if (saveBtn) {
+  const id = saveBtn.dataset.saveProduct;
+  const orig = state.products.find((p) => p.id === id);
+  const priceEl = document.querySelector(`[data-price-for="${CSS.escape(id)}"]`);
+  const stockEl = document.querySelector(`[data-stock-for="${CSS.escape(id)}"]`);
+  const activeEl = document.querySelector(`[data-active-for="${CSS.escape(id)}"]`);
 
-      const saveBtn = e.target.closest('[data-save-product]');
-      if (saveBtn) {
-        const id = saveBtn.dataset.saveProduct;
-        const priceEl = document.querySelector(`[data-price-for="${id}"]`);
-        const stockEl = document.querySelector(`[data-stock-for="${id}"]`);
-        const activeEl = document.querySelector(`[data-active-for="${id}"]`);
+  if (priceEl.value.trim() === '' || stockEl.value.trim() === '') {
+    return showToast('Fill in both price and stock.', true);
+  }
 
-        const priceCents = Math.round(Number(priceEl.value) * 100);
-        const stockQty = Number(stockEl.value);
-        const isActive = activeEl.value === 'true';
+  const priceCents = Math.round(Number(priceEl.value) * 100);
+  const stockQty = Number(stockEl.value);
+  const isActive = activeEl.value === 'true';
 
-        if (!Number.isInteger(priceCents) || priceCents < 0) return showToast('Enter a valid price.', true);
-        if (!Number.isInteger(stockQty) || stockQty < 0) return showToast('Enter a valid stock number.', true);
+  if (!Number.isInteger(priceCents) || priceCents < 1) return showToast('Enter a price above $0.', true);
+  if (!Number.isInteger(stockQty) || stockQty < 0) return showToast('Enter a valid stock number.', true);
 
-        saveBtn.disabled = true;
-        saveBtn.textContent = 'Saving...';
-        try {
-          await api(`/api/admin/products/${encodeURIComponent(id)}/stock`, {
-            method: 'PATCH',
-            body: JSON.stringify({ stockQty })
-          });
-          await api(`/api/admin/products/${encodeURIComponent(id)}`, {
-            method: 'PATCH',
-            body: JSON.stringify({ priceCents, isActive })
-          });
-          await loadDashboard();
-          showToast(`Saved ${id}.`);
-        } catch (err) {
-          showToast(err.message, true);
-        } finally {
-          saveBtn.disabled = false;
-          saveBtn.textContent = 'Save';
-        }
-      }
+  const stockChanged = !orig || stockQty !== Number(orig.stockQty);
+  const detailsChanged = !orig || priceCents !== orig.priceCents || isActive !== (orig.isActive !== false);
+  if (!stockChanged && !detailsChanged) return showToast('Nothing changed.');
+
+  saveBtn.disabled = true;
+  saveBtn.textContent = 'Saving...';
+  try {
+    if (stockChanged) {
+      await api(`/api/admin/products/${encodeURIComponent(id)}/stock`, {
+        method: 'PATCH',
+        body: JSON.stringify({ stockQty })
+      });
+    }
+    if (detailsChanged) {
+      await api(`/api/admin/products/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ priceCents, isActive })
+      });
+    }
+    await loadDashboard();
+    showToast(`Saved ${id}.`);
+  } catch (err) {
+    showToast(err.message, true);
+  } finally {
+    saveBtn.disabled = false;
+    saveBtn.textContent = 'Save';
+  }
+}
     });
 
     document.addEventListener('change', async (e) => {
